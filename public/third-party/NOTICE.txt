@@ -1,0 +1,5 @@
+Salvage Garden wordmark sourced from the organization's published branding.
+https://github.com/blueskycode/salvage-garden-search/blob/72ffd24932d4e164d98ba2155aa7b40821ede93c/brand-wordmark.webp
+
+Roboto Condensed and Rowdies are distributed under the SIL Open Font License.
+See roboto-condensed-OFL.txt and rowdies-OFL.txt in this directory.

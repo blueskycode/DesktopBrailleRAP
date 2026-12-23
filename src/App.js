@@ -37,10 +37,11 @@
  */
 
 import React, { Component } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, HashRouter, Routes, Route } from "react-router-dom";
 
 import Layout from './Layout';
 import Home from './pages/Home';
+import Help from './pages/Help';
 import Data from './pages/Data';
 import AddSVG from './pages/AddSVG';
 import AddTextTag from './pages/AddTextTag';
@@ -53,6 +54,11 @@ import logo2 from './833.gif'
 import libLouis from "./WrapLibLouisReact";
 //import AppOption from "./components/AppOption";
 import AppContext from "./components/AppContext";
+import { browserBrailleTableKey, standalone } from "./components/standalone";
+
+import { applyDraftSettings, getNewProjectSettings, readBrowserDraft } from './components/browserDraft';
+
+const Router = standalone ? HashRouter : BrowserRouter;
 
 
 class App extends Component {
@@ -61,7 +67,9 @@ class App extends Component {
     super(props);
     this.state = (
       {
-        louisloaded: false
+        louisloaded: false,
+        initialDraft: null,
+        draftUnavailable: false
       }
     );
     this.backendloaded = this.backendloaded.bind(this);
@@ -110,14 +118,31 @@ class App extends Component {
   }
   
   async LouisLoaded(success) {
-    this.setState({ louisloaded: success });
+    let initialDraft = null;
+    let draftUnavailable = false;
+    if (success && standalone) {
+      try {
+        initialDraft = (await readBrowserDraft()) || null;
+      } catch {
+        draftUnavailable = true;
+      }
+      let preferredTable = 'en-ueb-g1.ctb';
+      try {
+        preferredTable = window.localStorage.getItem(browserBrailleTableKey) || preferredTable;
+      } catch {
+        // Use the default if browser storage is disabled.
+      }
+      const settings = initialDraft ? initialDraft.settings : getNewProjectSettings();
+      applyDraftSettings(this.context, this.louis, settings, preferredTable);
+    }
+    this.setState({ louisloaded: success, initialDraft, draftUnavailable });
 
     console.log ("Louis loaded");
     
     // set louis loglevel to LOG_OFF
     this.louis.lou_setLogLevel(60000);
     
-    if (success)
+    if (success && !standalone)
     {
       this.checkLiblouisConfig();
     }
@@ -194,11 +219,7 @@ class App extends Component {
   {
     let runtime = this.context.GetRuntimeOptions();
     console.log ("runtime option =", runtime);
-    if (runtime.path_svg !== "" && runtime.path_patterns !== "")
-    {
-      return true;
-    }
-    return false;
+    return runtime.path_svg !== "" && runtime.path_patterns !== "";
   }
 
   render() {
@@ -221,18 +242,19 @@ class App extends Component {
     
     return (
       
-        <BrowserRouter>
+        <Router basename={standalone ? undefined : process.env.PUBLIC_URL}>
           <Routes>
-            <Route path={process.env.PUBLIC_URL} element={<Layout />}>
+            <Route path="/" element={<Layout louis={this.louis} initialDraft={this.state.initialDraft} draftUnavailable={this.state.draftUnavailable} />}>
               <Route index element={<Home  params={this.context.Params} />} />
-              <Route path={process.env.PUBLIC_URL + "/data"} element={<Data />} />
-              <Route path={process.env.PUBLIC_URL + "/addsvg"} element={<AddSVG />} />
-              <Route path={process.env.PUBLIC_URL + "/addtext"} element={<AddTextTag />} />
-              <Route path={process.env.PUBLIC_URL + "/position"} element={<Position />} />
-              <Route path={process.env.PUBLIC_URL + "/pattern"} element={<Patterns />} />
-              <Route path={process.env.PUBLIC_URL + "/file"} element={<File louis={this.louis} params={this.context.Params} />} />
-              <Route path={process.env.PUBLIC_URL + "/print"} element={<Print louis={this.louis} params={this.context.Params} />} />
-              <Route path={process.env.PUBLIC_URL + "/parameter"} element={<Parameter glouis={this.louis} params={this.context.Params} />} />
+              <Route path="data" element={<Data />} />
+              {standalone && <Route path="help" element={<Help />} />}
+              <Route path="addsvg" element={<AddSVG />} />
+              <Route path="addtext" element={<AddTextTag />} />
+              <Route path="position" element={<Position />} />
+              <Route path="pattern" element={<Patterns />} />
+              <Route path="file" element={<File louis={this.louis} params={this.context.Params} />} />
+              <Route path="print" element={<Print louis={this.louis} params={this.context.Params} />} />
+              <Route path="parameter" element={<Parameter glouis={this.louis} params={this.context.Params} />} />
               <Route path="*"
                       element={
                         isConditionPrint ? (
@@ -244,7 +266,7 @@ class App extends Component {
               />
             </Route>
           </Routes>
-        </BrowserRouter>
+        </Router>
       
     );
   }

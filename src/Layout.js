@@ -37,102 +37,142 @@
  * SPDX-License-Identifier: GPL-3.0 
  */
     
-import { useContext, useEffect, useState } from 'react';
-import { Outlet, Link, useLocation} from "react-router-dom";
+import { useContext, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import AppContext from "./components/AppContext";
+import { editorString } from "./components/editorStrings";
+import mouseMode from "./components/mouseMode";
 import PaperCanvas from "./components/PaperCanvas";
 import Toolbar from "./pages/Toolbar";
+import { standalone } from "./components/standalone";
+import wordmark from "./assets/salvage-garden-wordmark.webp";
+import "./editor.css";
 
-// TODO: set language dir in layout
+import { projectFilename } from './components/browserDraft';
 
-const Layout = () => {
-    const {GetLocaleString, GetLocaleDir, ForceResize, GetBackend, AppTheme} = useContext(AppContext);
+const sections = [
+    ["/", "menu.home"],
+    ["/file", "menu.file"],
+    ["/addsvg", "menu.svg"],
+    ["/addtext", "menu.text"],
+    ["/position", "menu.position"],
+    ["/pattern", "menu.pattern"],
+    ["/print", "menu.print"],
+    ["/parameter", "menu.param"],
+    ["/data", "menu.data"]
+];
+
+const modeLabels = {
+    [mouseMode.MOVE]: "move",
+    [mouseMode.ROTATE]: "rotate",
+    [mouseMode.ROTATE_45]: "rotate45",
+    [mouseMode.SCALE]: "scale"
+};
+
+const Layout = ({ initialDraft, draftUnavailable, louis }) => {
+    const { GetLocaleString, GetLocaleDir, ForceResize, GetBackend, AppTheme, Locale, MouseMode } = useContext(AppContext);
     const location = useLocation();
-    
+    const [draftReady, setDraftReady] = useState(!initialDraft);
+    const [projectName, setProjectName] = useState(initialDraft?.untitled ? null : projectFilename(initialDraft?.name));
+    const [draftStatus, setDraftStatus] = useState(draftUnavailable ? 'draftUnavailable' : '');
+    const [hoveredTool, setHoveredTool] = useState('');
+    const [focusedTool, setFocusedTool] = useState('');
+
+    const panelRef = useRef(null);
     useEffect(() => {
-        ForceResize ();
+        if (standalone && panelRef.current)
+            panelRef.current.scrollTop = 0;
+    }, [location.pathname]);
+
+
+    useEffect(() => {
+        ForceResize();
     }, [location, ForceResize]);
-    
-    const exitrequest = async (e) => {
-        
-        e.preventDefault();
-        
-        let ret = await GetBackend ().confirm_dialog("DesktopBrailleRAP", GetLocaleString("app.confirquit"))
-        if (ret === true || ret === 'true')
-            GetBackend ().quit();
-    
-        
 
-    }
+    useEffect(() => {
+        if (standalone) {
+            document.documentElement.lang = Locale;
+            document.title = 'BrailleRAP Editor';
+        }
+    }, [Locale]);
+
+    const exitRequest = async (event) => {
+        event.preventDefault();
+        const backend = GetBackend();
+        const confirmed = await backend.confirm_dialog("DesktopBrailleRAP", GetLocaleString("app.confirquit"));
+        if (confirmed === true || confirmed === 'true')
+            backend.quit();
+    };
+
     return (
-        <div className={AppTheme + ' AppContain'}>
-            <div className="grid grid-rows-[6rem_55rem_1rem] grid-cols-[1fr_1fr]  box-border border-0" dir={GetLocaleDir()}>
-                <div className='row-start-1 row-end-2 col-span-2 box-border overflow-clip ' >
-                    <div className="" role={'presentation'} >
-                        <nav>
-                            <ul className="flex justify-start gap-2">
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL + "/"} className="MenuLink">{GetLocaleString("menu.home")} </Link>
+        <div className={AppTheme + ' AppContain' + (standalone ? ' browser-editor' : '')}>
+            <div className={standalone ? 'editor-shell' : 'grid grid-rows-[6rem_55rem_1rem] grid-cols-[1fr_1fr] box-border border-0'} dir={GetLocaleDir()}>
+                <header className={standalone ? 'editor-header' : 'row-start-1 row-end-2 col-span-2 box-border overflow-clip'}>
+                    {standalone && (
+                        <div className="editor-brand">
+                            <img className="editor-wordmark" src={wordmark} alt="Salvage Garden" />
+                            <p className="editor-brand-title">BrailleRAP Editor</p>
+                            {process.env.REACT_APP_PREVIEW === 'true' && <span className="editor-preview">Preview</span>}
+                        </div>
+                    )}
+                    <nav className={standalone ? 'editor-nav' : undefined}>
+                        <ul className="flex justify-start gap-2">
+                            {sections.map(([path, label]) => (
+                                <li className="relative" key={path}>
+                                    <NavLink to={path} end={path === "/"} className="MenuLink">
+                                        {standalone && path === "/print" ? editorString(Locale, 'dotPreview') : GetLocaleString(label)}
+                                    </NavLink>
                                 </li>
+                            ))}
+                            {standalone && (
+                                <li className="relative">
+                                    <NavLink to="/help" className="MenuLink">{editorString(Locale, 'help')}</NavLink>
+                                </li>
+                            )}
+                            {!standalone && (
+                                <li className="relative">
+                                    <Link onClick={exitRequest} className="MenuLink">{GetLocaleString("menu.exit")}</Link>
+                                </li>
+                            )}
+                        </ul>
+                    </nav>
+                    <Toolbar onToolHover={setHoveredTool} onToolFocus={setFocusedTool} />
+                </header>
 
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/file"} className="MenuLink">{GetLocaleString("menu.file")}</Link>
-                                </li>
-
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/addsvg"} className="MenuLink">{GetLocaleString("menu.svg")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/addtext"} className="MenuLink">{GetLocaleString("menu.text")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/position"} className="MenuLink">{GetLocaleString("menu.position")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/pattern"} className="MenuLink">{GetLocaleString("menu.pattern")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/print"} className="MenuLink">{GetLocaleString("menu.print")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/parameter"} className="MenuLink">{GetLocaleString("menu.param")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link to={process.env.PUBLIC_URL +"/data"} className="MenuLink">{GetLocaleString("menu.data")}</Link>
-                                </li>
-                                <li className="relative">
-                                    <Link onClick={exitrequest} className="MenuLink">
-                                        {GetLocaleString("menu.exit")} 
-                                    </Link>
-                                </li>
-                            </ul>
-                            
-                            
-                        </nav>
-
-                    </div>
-                    
-                    <Toolbar />
-                    
-                </div>
-                
-                 <div className="col-start-1 col-end-2 row-start-2 row-end-3 overflow-clip relative ">
-                    <PaperCanvas Id="canvasid" /> 
-                    
-                </div>    
-                <div className="col-start-2 col-end-3 row-start-2 row-end-3 mx-2 overflow-x-clip overflow-y-scroll relative">
-                    <Outlet />
-                    
-                </div>
-                <div className="col-start-1 col-end-3 row-start-3 row-end-4 overflow-clip relative">
-                    <p>&nbsp;</p> {/* space for futur message */}
-                    
-                </div>
-                
+                <section
+                    className={standalone ? 'editor-canvas' : 'col-start-1 col-end-2 row-start-2 row-end-3 overflow-clip relative'}
+                    aria-label={standalone ? editorString(Locale, 'paper') : undefined}
+                >
+                    <PaperCanvas
+                        Id="canvasid"
+                        initialDraft={initialDraft}
+                        louis={louis}
+                        onDraftStatus={setDraftStatus}
+                        onProjectName={setProjectName}
+                        onDraftReady={setDraftReady}
+                    />
+                </section>
+                <main ref={panelRef} className={standalone ? 'editor-panel' : 'col-start-2 col-end-3 row-start-2 row-end-3 mx-2 overflow-x-clip overflow-y-scroll relative'}>
+                    {draftReady && <Outlet />}
+                </main>
+                {standalone && (
+                    <footer className="editor-status">
+                        <span className="editor-status-mode">
+                            {editorString(Locale, 'activeTool')} · {editorString(Locale, modeLabels[MouseMode])}
+                        </span>
+                        <span className="editor-status-project">
+                            {editorString(Locale, 'currentProject')} <strong>{projectName || editorString(Locale, 'untitledProject')}</strong>
+                        </span>
+                        <span data-tool-hint>{hoveredTool || focusedTool || editorString(Locale, 'toolGuide')}</span>
+                        {draftStatus && <span role="status">{editorString(Locale, draftStatus)}</span>}
+                        <span className="editor-version">
+                            {editorString(Locale, 'version')} {process.env.REACT_APP_VERSION}
+                        </span>
+                    </footer>
+                )}
             </div>
         </div>
-    )
+    );
 };
 
 export default Layout;
-

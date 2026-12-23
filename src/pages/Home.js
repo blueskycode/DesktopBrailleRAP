@@ -41,6 +41,8 @@ import React from 'react';
 import AppContext from "../components/AppContext";
 import { Link} from "react-router-dom";
 import { FaWrench } from "react-icons/fa6";
+import { editorString } from "../components/editorStrings";
+import { standalone } from "../components/standalone";
 
 class Home extends React.Component {
   static contextType = AppContext;
@@ -69,6 +71,23 @@ class Home extends React.Component {
   }
 
   render() {
+    if (standalone) {
+      const text = key => editorString(this.context.Locale, key);
+      return (
+        <div className="editor-start">
+          <h1>{text('start')}</h1>
+          <p>{text('intro')}</p>
+          <p>{text('finish')}</p>
+          <p>{text('desktopPrint')}</p>
+          <footer className="editor-credits">
+            <a href="https://blueskycode.github.io/salvage-garden-search/preview/votes/?repo=braillerap-editor">{text('feedback')}</a>
+            {process.env.REACT_APP_SOURCE_URL && <a href={process.env.REACT_APP_SOURCE_URL}>{text('source')}</a>}
+            <a href="https://www.braillerap.org/">BrailleRAP</a>
+            <a href="https://www.nlnet.nl/">NLnet Foundation</a>
+          </footer>
+        </div>
+      );
+    }
     if (this.context.NeedParamCheck)
     {
       return (
@@ -97,7 +116,12 @@ class Home extends React.Component {
           </a>
           <h1>DesktopBrailleRAP</h1>
 
-          <h2 className='mb-4'>Version:{`${process.env.REACT_APP_VERSION}`} </h2>
+          <h2 className='mb-4'>Version:{`${process.env.REACT_APP_VERSION}`}{process.env.REACT_APP_PREVIEW === 'true' && ' · Preview'}</h2>
+          {process.env.REACT_APP_SOURCE_URL && (
+            <a className="mb-4 underline" href={process.env.REACT_APP_SOURCE_URL}>
+              Source code
+            </a>
+          )}
 
          
           <a href="https://www.nlnet.nl" target="_blank" rel="noreferrer">

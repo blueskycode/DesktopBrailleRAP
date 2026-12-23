@@ -44,6 +44,9 @@ import DashMarker from "../components/DashMarker"
 import patterns from "../patterns/patterns.js"
 import dashstroke from "../patterns/dashstroke.js"
 import FileSaver from 'file-saver';
+import { standalone } from '../components/standalone';
+import { editorString } from '../components/editorStrings';
+import { validPatternMap } from '../components/projectSettingsFile';
 
 const pywebview_env = `${process.env.REACT_APP_PYWEBVIEW}` === "true";
 
@@ -56,6 +59,7 @@ class Patterns extends React.Component {
 
       fillcolorlist: [],
       strokecolorlist: [],
+      fileError: '',
 
     };
     this.onStrokePatternChange = this.onStrokePatternChange.bind(this);
@@ -156,7 +160,6 @@ class Patterns extends React.Component {
       let strokecolorlist = canv.getStrokeColorList();
       this.setState({ fillcolorlist: fillcolorlist });
       this.setState({ strokecolorlist: strokecolorlist });
-      let jsonPatterns = JSON.stringify(this.state)
       // Get the pattern associations from the context
       let assoc = {
         PatternAssoc: this.context.PatternAssoc,
@@ -169,8 +172,8 @@ class Patterns extends React.Component {
         ForceEdgeRule: this.context.ForceEdgeRule
       };
       // Combine the state and associations into a single object
-      jsonPatterns = {
-        state: this.state,
+      const jsonPatterns = {
+        state: { fillcolorlist, strokecolorlist },
         assoc: assoc,
         status: status
       };
@@ -194,7 +197,7 @@ class Patterns extends React.Component {
       let json_patterns = this.savePatterns();
       if (!pywebview_env) {
         let blob = new Blob([json_patterns], { type: "application/json;charset=utf-8" });
-        FileSaver.saveAs(blob, "page.json");
+        FileSaver.saveAs(blob, "patterns.json");
       }
       else {
         e.preventDefault();
@@ -255,27 +258,57 @@ class Patterns extends React.Component {
         this.context.GetLocaleString("file.all")//Tous"
       ]
       let ret = await backend.load_file(dialogtitle, filter, ["(*.json)", "all (*.*)"]);
-      console.log("LOAD");
       if (ret.length > 0) {
-        let data_string = JSON.parse(ret);
-        let data = JSON.parse(data_string.data);
-        console.log("data" + JSON.stringify(data));
-        if (data) {
-          this.setState({ fillcolorlist: data.state.fillcolorlist });
-          this.setState({ strokecolorlist: data.state.strokecolorlist });
-          this.context.setPatternAssoc(data.assoc.PatternAssoc);
-          this.context.setPatternStrokeAssoc(data.assoc.PatternStrokeAssoc);
-          this.context.setDashStrokeStyleAssoc(data.assoc.DashStrokeStyleAssoc);
-          this.context.setPatternFillRule(data.status.PatternFillRule);
-          this.context.setForceEdgeRule(data.status.ForceEdgeRule);
-
-        }
+        this.loadPatterns(JSON.parse(ret).data);
       }
     }
   };
-  handleFileChange ()
+  loadPatterns(source)
   {
-    //todo: implementation
+    const data = JSON.parse(source);
+    if (!data?.state || !data?.assoc || !data?.status) {
+      if (standalone)
+        throw new Error("Missing pattern settings");
+      return;
+    }
+
+    if (standalone) {
+      const colorList = list => Array.isArray(list) && list.every(
+        entry => typeof entry?.color === 'string' && typeof entry.csscolor === 'string'
+      );
+      if (!colorList(data.state.fillcolorlist) || !colorList(data.state.strokecolorlist)
+          || !validPatternMap(data.assoc.PatternAssoc, patterns.length)
+          || !validPatternMap(data.assoc.PatternStrokeAssoc, patterns.length)
+          || !validPatternMap(data.assoc.DashStrokeStyleAssoc, dashstroke.length)
+          || ![0, 1].includes(data.status.PatternFillRule)
+          || typeof data.status.ForceEdgeRule !== 'boolean')
+        throw new Error("Invalid pattern settings");
+    }
+
+    this.setState({
+      fillcolorlist: data.state.fillcolorlist,
+      strokecolorlist: data.state.strokecolorlist
+    });
+    this.context.setPatternAssoc(data.assoc.PatternAssoc);
+    this.context.setPatternStrokeAssoc(data.assoc.PatternStrokeAssoc);
+    this.context.setDashStrokeStyleAssoc(data.assoc.DashStrokeStyleAssoc);
+    this.context.setPatternFillRule(data.status.PatternFillRule);
+    this.context.setForceEdgeRule(data.status.ForceEdgeRule);
+  }
+  async handleFileChange(event)
+  {
+    const file = event.target.files[0];
+    if (file) {
+      event.target.value = "";
+      try {
+        this.loadPatterns(await file.text());
+        this.setState({ fileError: '' });
+      } catch {
+        this.setState({
+          fileError: `${editorString(this.context.Locale, 'patternFileError')} ${file.name}`,
+        });
+      }
+    }
   }
   renderStyle(patternid) {
     if (patternid >= 0 && patternid < dashstroke.length) {
@@ -482,28 +515,28 @@ class Patterns extends React.Component {
           </div>
         </div>
 
-        <fieldset className='div_column'>
+        <fieldset className='div_column editor-pattern-files'>
           <legend>{this.context.GetLocaleString("file.savepatterntitle")}</legend>
           <div className="Group">
             <h3>{this.context.GetLocaleString("file.save")}</h3>
-            {/*
-            <button
-              onClick={this.handleSave}
-              className='btn btn-blue'>{this.context.GetLocaleString("file.save")}...</button>
-            &nbsp;&nbsp;
-            */}
-            <button
-              onClick={this.handleSaveAs}
-              className='btn btn-blue'
-              disabled={!pywebview_env} >{this.context.GetLocaleString("file.saveas")}...</button>
+            {standalone ? (
+              <button onClick={this.handleSave} className='btn btn-blue'>
+                {this.context.GetLocaleString("file.save")}...
+              </button>
+            ) : (
+              <button onClick={this.handleSaveAs} className='btn btn-blue' disabled={!pywebview_env}>
+                {this.context.GetLocaleString("file.saveas")}...
+              </button>
+            )}
           </div>
           <div className="Group">
             <h3>{this.context.GetLocaleString("file.open")}</h3>
-            <button
+            {!standalone && <button
               onClick={this.handleLoad}
               className='btn btn-blue'
-              disabled={!pywebview_env}>{this.context.GetLocaleString("file.open")}...</button>
-            {!pywebview_env && <input type="file" onChange={this.handleFileChange} className='btn btn-blue' />}
+              disabled={!pywebview_env}>{this.context.GetLocaleString("file.open")}...</button>}
+            {!pywebview_env && <input type="file" accept=".json" aria-label={this.context.GetLocaleString("file.open")} onChange={this.handleFileChange} className='btn btn-blue' />}
+            {this.state.fileError && <p role="alert" className="editor-file-error">{this.state.fileError}</p>}
           </div>
         </fieldset>
       </>

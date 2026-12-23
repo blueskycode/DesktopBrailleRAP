@@ -5,6 +5,8 @@ import AppOption from './AppOption.js';
 import mouseMode from './mouseMode.js';
 import LocaleString from './localestring.js';
 import Backend from './backend.js';
+import { standalone } from './standalone';
+import { readBrowserPreference, saveBrowserPreference } from './browserPreferences';
 
 let paperinstance = null;
 let papercanvas = null;
@@ -14,10 +16,21 @@ let position = [0, 0];
 let size = [0, 0];
 let mousemode = mouseMode.MOVE;
 let angle = 0;
-let params = AppOption;
 let selected = null;
-let locale = "fr";
 let localedata = new LocaleString();
+const browserLanguageKey = 'braillerap-editor-language';
+if (standalone) {
+    localedata.setLocaleCode('en');
+    try {
+        localedata.setLocaleCode(window.localStorage.getItem(browserLanguageKey));
+    } catch {
+        // The editor also runs when browser storage is disabled.
+    }
+}
+const locale = localedata.getLocaleCode();
+const savedTheme = standalone && readBrowserPreference('theme');
+const browserTheme = ['normal', 'thdark', 'thlight'].includes(savedTheme) ? savedTheme : 'normal';
+const params = standalone ? { ...structuredClone(AppOption), lang: locale, theme: browserTheme } : AppOption;
 let scale = 100;
 let backend = new Backend();
 let resize_cb = null;
@@ -26,7 +39,7 @@ let pattern_assoc_stroke = {};
 let pattern_assoc_stroke_style = {};
 let pattern_fill_rule = 0;
 let force_edge_rule = true;
-let runtime_options = {};
+let runtime_options = standalone ? { path_svg: "", path_patterns: "" } : {};
 
 const AppContextWrapper = (props) => {
     const [MouseMode, setMouseMode] = useState(mousemode);
@@ -44,7 +57,8 @@ const AppContextWrapper = (props) => {
     const [ForceEdgeRule, setForceEdgeRule] = useState(force_edge_rule);
     const [NeedParamCheck, setNeedParamCheck] = useState(false);
     const [MultipleSelection, setMultipleSelection] = useState(false);
-    const [AppTheme, setAppTheme] = useState ("normal");
+    const [drawingHistory, setDrawingHistory] = useState({ undo: false, redo: false });
+    const [AppTheme, setAppTheme] = useState(standalone ? browserTheme : "normal");
 
     function setPaper(paper) {
         paperinstance = paper;
@@ -61,7 +75,15 @@ const AppContextWrapper = (props) => {
     function setAppLocale(localecode) {
         console.log("setAppLocale:" + localecode);
         localedata.setLocaleCode(localecode);
-        setLocale(localedata.getLocaleCode());
+        const language = localedata.getLocaleCode();
+        setLocale(language);
+        if (standalone) {
+            try {
+                window.localStorage.setItem(browserLanguageKey, language);
+            } catch {
+                // Keep the selected language for this session.
+            }
+        }
     }
 
     function setPaperCanvas(pcanvas) {
@@ -79,7 +101,8 @@ const AppContextWrapper = (props) => {
     function setOption(opt) {
         setParams(opt);
         console.log ("option receive in app context");           
-        backend.gcode_set_parameters(opt);
+        if (!standalone)
+            backend.gcode_set_parameters(opt);
     }
 
     function getLocaleString(id) {
@@ -144,7 +167,13 @@ const AppContextWrapper = (props) => {
             ForceEdgeRule, setForceEdgeRule,
             NeedParamCheck, setNeedParamCheck,
             MultipleSelection, setMultipleSelection,
-            AppTheme, setAppTheme
+            drawingHistory, setDrawingHistory,
+            AppTheme,
+            setAppTheme(theme) {
+                setAppTheme(theme);
+                if (standalone)
+                    saveBrowserPreference('theme', theme);
+            }
         }} >
             {props.children}
         </AppContext.Provider>

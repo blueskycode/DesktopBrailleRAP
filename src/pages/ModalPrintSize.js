@@ -40,6 +40,7 @@
 import React, { useState, useContext, useEffect } from 'react';
 import Modal from 'react-modal'
 import AppContext from "../components/AppContext";
+import { standalone } from "../components/standalone";
 
 const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }) => {
     const { GetLocaleString } = useContext(AppContext);
@@ -162,15 +163,17 @@ const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }
             }}>
             <Modal
                 isOpen={show}
-                contentLabel=""
-                aria={{ hidden: false, label: ' ' }}
+                contentLabel={title}
                 onRequestClose={() => { onCancel() }}
-                className='ModalView'
+                className={standalone ? 'editor-settings-dialog' : 'ModalView'}
+                overlayClassName={standalone ? 'editor-settings-overlay' : undefined}
+                parentSelector={standalone ? () => document.querySelector('.browser-editor') : undefined}
+                appElement={standalone ? document.querySelector('.editor-shell') : undefined}
             >
 
-                <div className='MakeColumn100' >
+                <div className='MakeColumn100 editor-settings-columns' >
 
-                    <div className='flex flex-col items-start mx-4'>
+                    <div className='flex flex-col items-start mx-4 editor-settings-list'>
                         <h2 className='text-xl font-bold mt-8 mx-0 mb-4' >{title ? title : ""}</h2>
                         <select
                             onChange={(e) => {
@@ -183,9 +186,9 @@ const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }
                                 setSelectedSize(index);
                             }}
                             value={SelectedSize}
-                            id="usablepaper"
-                            name="usablepaper"
-                            className='border whitespace-pre-line mx-4  max-w-lg min-h-48 max-h-48 overflow-y-scroll'
+                            id="paper-size-options"
+                            name="paper-size-options"
+                            className='border whitespace-pre-line mx-4 max-w-lg min-h-48 max-h-48 overflow-y-scroll editor-settings-options'
                             size={64}
                         >
                             {usableSize.map((item, index) => {
@@ -208,9 +211,9 @@ const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }
                         <div className='flex flex-col items-start text-left'>
                             {render_message()}
                             <div className='Group'>
-                                <legend className='text-xl font-bold'>{GetLocaleString("param.modal.details")}</legend>
-                                <fieldset className='border-1 border-btnborder rounded-md'>
-                                    <label for='myInputWUDiag'>
+                                <h3 className='text-xl font-bold'>{GetLocaleString("param.modal.details")}</h3>
+                                <fieldset className='border-1 border-btnborder rounded-md editor-settings-fields'>
+                                    <label htmlFor='myInputNameDiag'>
                                         {GetLocaleString("param.usable.diag.name")}:
                                     </label>
                                     <input type="text"
@@ -225,7 +228,7 @@ const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }
                                         }}
                                         className='textedit w-64'
                                     />
-                                    <label for='myInputWUDiag'>
+                                    <label htmlFor='myInputWUDiag'>
                                         {GetLocaleString("param.usable.diag.width")}(mm):
                                     </label>
                                     <input type="number"
@@ -245,7 +248,7 @@ const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }
 
 
 
-                                    <label for="myInputHUDiag">
+                                    <label htmlFor="myInputHUDiag">
                                         {GetLocaleString("param.usable.diag.height")} (mm):
                                     </label>
 
@@ -263,35 +266,35 @@ const ModalPrintSize = ({ show, handleOK, handleCancel, paperusablesize, title }
                                     />
                                 </fieldset>
 
-                                <fieldset className='mt-8'>
+                                <fieldset className='mt-8 editor-settings-actions'>
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onAdd() }}
                                     >
                                         {GetLocaleString("param.modal.add")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onDelete() }}
                                     >
                                         {GetLocaleString("param.modal.delete")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onUpdate() }}
                                     >
                                         {GetLocaleString("param.modal.update")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onDuplicate() }}
                                     >
                                         {GetLocaleString("param.modal.duplicate")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                 </fieldset>
-                                <fieldset>
+                                <fieldset className='editor-settings-actions'>
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onOk() }}
                                     >
                                         {GetLocaleString("param.modal.ok")}
 
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onCancel() }}
                                     >

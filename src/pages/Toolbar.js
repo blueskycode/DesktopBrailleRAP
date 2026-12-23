@@ -39,6 +39,7 @@
 import { useContext } from 'react';
 import { FaArrowsUpDownLeftRight } from "react-icons/fa6";
 import { FaArrowRotateRight } from "react-icons/fa6";
+import { FaArrowRotateLeft } from "react-icons/fa6";
 import { FaArrowUpRightFromSquare } from "react-icons/fa6";
 import { FaRegTrashCan } from "react-icons/fa6";
 import { FaArrowUpWideShort } from "react-icons/fa6";
@@ -55,16 +56,19 @@ import { FaRegFile } from "react-icons/fa6";
 
 import mouseMode from '../components/mouseMode';
 import AppContext from "../components/AppContext";
+import { editorString } from "../components/editorStrings";
+import { standalone } from "../components/standalone";
 
+const Rotate45Icon = props => (
+    <span className="editor-rotate-step" aria-hidden="true">
+        <FaArrowRotateRight {...props} />
+        <span>+</span>
+    </span>
+);
 
-const Toolbar = () => {
-    const {MouseMode, setMouseMode,GetPaperCanvas, GetLocaleString, GetBackend, MultipleSelection} = useContext(AppContext);
+const Toolbar = ({ onToolHover, onToolFocus }) => {
+    const {MouseMode, setMouseMode,GetPaperCanvas, GetLocaleString, GetBackend, MultipleSelection, Locale, drawingHistory} = useContext(AppContext);
 
-    // setup css class according to mouse status
-    let classrotate   = MouseMode === mouseMode.ROTATE ? "toolbar_active" : "";
-    let classmove     = MouseMode === mouseMode.MOVE ? "toolbar_active" : "";
-    let classscale    = MouseMode === mouseMode.SCALE ? "toolbar_active" : "";
-    
     // 
     // set mode to positioning
     //
@@ -79,12 +83,12 @@ const Toolbar = () => {
     // 
     // set mode to rotate
     //
-    const handleSetRotate = () => {
+    const handleSetRotate = mode => {
       let canv = GetPaperCanvas ();
       if (canv)
       {
-        setMouseMode(mouseMode.ROTATE);
-        canv.setMouseMode(mouseMode.ROTATE);
+        setMouseMode(mode);
+        canv.setMouseMode(mode);
       }
     }
 
@@ -221,91 +225,83 @@ const Toolbar = () => {
     }
     
 
+    const groups = [
+        [
+            { label: 'move', Icon: FaArrowsUpDownLeftRight, action: handleSetMove, mode: mouseMode.MOVE },
+            { label: 'rotate', Icon: FaArrowRotateRight, action: () => handleSetRotate(mouseMode.ROTATE), mode: mouseMode.ROTATE },
+            ...(standalone ? [{
+                label: 'rotate45', Icon: Rotate45Icon, action: () => handleSetRotate(mouseMode.ROTATE_45),
+                mode: mouseMode.ROTATE_45, hint: 'helpRotate45',
+            }] : []),
+            { label: 'scale', Icon: FaArrowUpRightFromSquare, action: handleSetScale, mode: mouseMode.SCALE }
+        ],
+        [{ label: 'remove', Icon: FaRegTrashCan, action: handleDelete }],
+        [{ label: 'clear', Icon: FaRegFile, action: handleDeleteAll }],
+        [
+            { label: 'forward', Icon: FaArrowUpWideShort, action: handleUp },
+            { label: 'backward', Icon: FaArrowDownShortWide, action: handleDown }
+        ],
+        [
+            { label: 'alignLeft', Icon: PiAlignLeftBold, action: handleAlignLeftH },
+            { label: 'alignCenterH', Icon: PiAlignCenterHorizontalBold, action: handleAlignCenterH },
+            { label: 'alignRight', Icon: PiAlignRightBold, action: handleAlignRightH },
+            { label: 'alignTop', Icon: PiAlignTopBold, action: handleAlignTop },
+            { label: 'alignCenterV', Icon: PiAlignCenterVerticalBold, action: handleAlignCenterV },
+            { label: 'alignBottom', Icon: PiAlignBottomBold, action: handleAlignBottom }
+        ],
+        [
+            { label: 'distributeV', Icon: PiSplitVerticalBold, action: handleDispatchV },
+            { label: 'distributeH', Icon: PiSplitHorizontalBold, action: handleDispatchH }
+        ]
+    ];
+    if (standalone) {
+        groups.push([
+            { label: 'undo', Icon: FaArrowRotateLeft, action: () => GetPaperCanvas()?.restoreDrawingHistory('undo'), enabled: drawingHistory.undo },
+            { label: 'redo', Icon: FaArrowRotateRight, action: () => GetPaperCanvas()?.restoreDrawingHistory('redo'), enabled: drawingHistory.redo }
+        ]);
+    }
+
     return (
-    <>
-        <div className="toolbar">
-            
-            <button className ="btntbar btn-light " onClick={handleSetMove}>
-            <FaArrowsUpDownLeftRight className={classmove}/>
-            </button>
-
-            <button className ="btntbar btn-light " onClick={handleSetRotate}>
-              <FaArrowRotateRight className={classrotate}/>
-            </button>
-
-            <button className ="btntbar btn-light " onClick={handleSetScale}>
-              <FaArrowUpRightFromSquare className={classscale}/>
-            </button>
-            &nbsp;
-            
-            <button className ="btntbar btn-light " onClick={handleDelete}>
-            <FaRegTrashCan />
-            
-            
-            </button>
-            &nbsp;
-            <button className ="btntbar btn-light " onClick={handleDeleteAll}>
-            <FaRegFile />
-            
-            </button>
-            &nbsp;
-            <button className ="btntbar btn-light " onClick={handleUp}>
-            <FaArrowUpWideShort />
-            
-            </button>
-            <button className ="btntbar btn-light " onClick={handleDown}>
-            <FaArrowDownShortWide />
-            
-            </button>
-            &nbsp;
-            <button className ="btntbar btn-light " onClick={handleAlignLeftH}
-            disabled = { ! MultipleSelection}
-            >
-            <PiAlignLeftBold />
-            </button>
-            <button className ="btntbar btn-light " onClick={handleAlignCenterH}
-            disabled = { ! MultipleSelection}
-            >
-            <PiAlignCenterHorizontalBold />
-            </button>
-            <button className ="btntbar btn-light " onClick={handleAlignRightH}
-            disabled = { ! MultipleSelection}
-            >
-            <PiAlignRightBold />
-            </button>
-            <button className ="btntbar btn-light " onClick={handleAlignTop}
-            disabled = { ! MultipleSelection}
-            >
-            <PiAlignTopBold />
-            </button>
-            <button className ="btntbar btn-light " onClick={handleAlignCenterV}
-            disabled = { ! MultipleSelection}
-            >
-            <PiAlignCenterVerticalBold />
-            </button>
-            <button className ="btntbar btn-light " onClick={handleAlignBottom}
-            disabled = { ! MultipleSelection}
-            >
-            <PiAlignBottomBold />
-            </button>
-
-            &nbsp;
-            <button className ="btntbar btn-light " onClick={handleDispatchV}
-            disabled = { ! MultipleSelection}
-            >
-            <PiSplitVerticalBold />
-            </button>
-            <button className ="btntbar btn-light " onClick={handleDispatchH}
-            disabled = { ! MultipleSelection}
-            >
-            <PiSplitHorizontalBold />
-            </button>
-            
-
+        <div className="toolbar" role="group" aria-label={editorString(Locale, 'tools')}>
+            {groups.map((group, index) => (
+                <span className="editor-tool-group" key={group[0].label}>
+                    {!standalone && index > 0 && ' '}
+                    {group.map(({ label, Icon, action, mode, enabled, hint: hintKey }) => {
+                        const name = editorString(Locale, label);
+                        const needsMultiple = enabled === undefined && index >= 4;
+                        const disabled = enabled === false || (needsMultiple && !MultipleSelection);
+                        let hint = name;
+                        if (disabled && needsMultiple)
+                            hint += ' · ' + editorString(Locale, 'selectMultiple');
+                        else if (hintKey)
+                            hint += ' · ' + editorString(Locale, hintKey);
+                        return (
+                            <span
+                                key={label}
+                                className="editor-tool"
+                                title={hint}
+                                onPointerEnter={() => onToolHover?.(hint)}
+                                onPointerLeave={() => onToolHover?.('')}
+                            >
+                                <button
+                                    type="button"
+                                    className="btntbar btn-light"
+                                    onClick={action}
+                                    onFocus={() => onToolFocus?.(hint)}
+                                    onBlur={() => onToolFocus?.('')}
+                                    aria-label={name}
+                                    aria-pressed={mode === undefined ? undefined : MouseMode === mode}
+                                    disabled={disabled}
+                                >
+                                    <Icon aria-hidden="true" className={MouseMode === mode ? "toolbar_active" : ""} />
+                                </button>
+                            </span>
+                        );
+                    })}
+                </span>
+            ))}
         </div>
-
-    </>
     );
-  };
-  
-  export default Toolbar;
+};
+
+export default Toolbar;

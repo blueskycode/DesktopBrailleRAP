@@ -38,10 +38,12 @@
  */
 import React from 'react';
 import AppContext from "../components/AppContext";
+import { standalone } from '../components/standalone';
 
 
 
 let key = 0;
+
 class InputTextTag extends React.Component {
   static contextType = AppContext;
   constructor(props) {
@@ -228,7 +230,7 @@ class InputTextTag extends React.Component {
           key={this.props.vkey}
           id={this.props.id}
           className='textedit' />
-        <p>&nbsp;</p>
+        {!standalone && <p>&nbsp;</p>}
         {/*<p>Initialvalue :{this.props.initialvalue}</p>*/}
         {/*<p>State.Message: {this.state.Message} </p>*/}
         <button onClick={this.handleClickButton} className='btn btn-blue'>
@@ -308,6 +310,7 @@ class AddTextTag extends React.Component {
     if (this.context.Selected) {
       if (this.context.Selected.getSelectionClassname() === 'PointText') {
         this.context.Selected.setContentText(val);
+        this.context.GetPaperCanvas().recordDraft();
       }
     }
   }
@@ -321,7 +324,7 @@ class AddTextTag extends React.Component {
       return (
         <>
           <h3>{this.context.GetLocaleString("text.update")}</h3>
-          <div>
+          <div className="editor-text-fields">
             <InputTextTag
               initialvalue={this.state.Message}
               callback={this.handleUpdateButton}
@@ -336,7 +339,7 @@ class AddTextTag extends React.Component {
       <>
         <h3>{this.context.GetLocaleString("text.add")}</h3>
 
-        <div>
+        <div className="editor-text-fields">
           <InputTextTag
             initialvalue={this.state.Message}
             callback={this.handleAddButton}

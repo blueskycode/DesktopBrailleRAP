@@ -1,0 +1,46 @@
+{
+    "base":"louistable",
+    "f2c": [
+        "unicode.dis",
+        "spaces.uti",
+        "latinLetterDef6Dots.uti",
+        "latinLetterDef8Dots.uti",
+        "digits6DotsPlusDot6.uti",
+        "litdigits6DotsPlusDot6.uti",
+        "loweredDigits6Dots.uti",
+        "litdigits6Dots.uti",
+        "digits6Dots.uti",
+        "latinUppercaseComp6.uti",
+        "IPA-unicode-range.uti",
+        "braille-patterns.cti",
+        "fr-bfu-comp68.cti",
+        "es-chardefs.cti",
+        "en-ueb-chardefs.uti",
+        "fr-bfu-comp6.utb",
+        "en-ueb-math.ctb",
+        "en-ueb-g1.ctb",
+        "es.tbl",
+        "es-g1.ctb",
+        "de-comp6.utb",
+        "it-it-comp6.utb",
+        "it.tbl",
+        "text_nabcc.dis",
+        "pt-pt-g*"
+        
+    ],
+    "srcdir":"/home/liblouisreact/liblouis/tables/",
+    "dstdir":"/home/liblouisreact/generated/",
+
+    "db_header":"/home/liblouisreact/database/loudatabase.h",
+    "db_implement":"/home/liblouisreact/database/loudatabase.c",
+    "db_type":"lou_dbfile",
+    "db_name":"lou_database",
+    "db_table_filter":[
+        "*.tbl",
+        "*.ctb",
+        "*.utb"
+    ],
+    "db_display_filter":[
+        "*.dis"
+    ]
+}

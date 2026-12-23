@@ -687,41 +687,25 @@ class PaperCanvasSelection
      *\param angle the new angle for the selection items orientation
      *
      */
-    setAbsoluteAngle (angle)
-    {
-        if (this.selecteditems) {
-            let rotation_point = new this.papercanvas.paper.Point(0, 0);
-            let current_angle = this.getSelectionAngle();
-
-            if (this.selecteditems.length === 1) {
-                // single selection orientation
-                if (this.selecteditems[0].className !== "PointText") {
-                    // for braille select the center of tag
-                    rotation_point.x = this.selecteditems[0].bounds.center.x;
-                    rotation_point.y = this.selecteditems[0].bounds.center.y;
-                }
-                else {
-                    // for graphic primitive select the top left corner of item
-                    rotation_point.x = this.selecteditems[0].position.x;
-                    rotation_point.y = this.selecteditems[0].position.y;
-                }
-                // read previous angle
-                let current_angle = this.getSelectionAngle();
-                
-                // do a rotation of the delta angle
-                this.selecteditems[0].rotate(angle - current_angle, rotation_point);
-            }
-            if (this.selecteditems.length > 1 && this.selection_node) {
-                // for multiple selection the center of rotation is the center of selection rectangle (bounds of all items)
-                rotation_point = this.selection_node.bounds.center;
-
-                for (let item of this.selecteditems) {
-                    // apply delta rotation
-                    item.rotate(angle - current_angle, rotation_point);
-                }
-            }
-
+    setAbsoluteAngle(angle) {
+        if (this.getSelectionCount() > 0) {
+            this.rotateBy(angle - this.getSelectionAngle(), this.getRotationCenter());
             this.updateSelectionDisplay();
+        }
+    }
+
+    getRotationCenter() {
+        if (this.selecteditems.length === 1) {
+            const item = this.selecteditems[0];
+            return (item.className === "PointText" ? item.position : item.bounds.center).clone();
+        }
+        return this.getBoundsRectangle().center;
+    }
+
+    rotateBy(angle, center) {
+        if (angle !== 0) {
+            for (const item of this.selecteditems)
+                item.rotate(angle, center);
         }
     }
 
@@ -821,57 +805,6 @@ class PaperCanvasSelection
                 item.position.y = item.position.y + y;
             }
             
-        }
-    }
-
-    /*!
-     *\brief Apply a relative rotation to all items in selection
-     * The funtion apply a rotation given by the angle formed by the 2 vectors :
-     * center -> startpt
-     * center -> endpt
-     * 
-     *\param startpt the start point
-     *\param endpt the end point
-     *
-     */
-    relative_rotate(startpt, endpt) {
-        if (this.selecteditems) {
-            let rotation_point = new this.papercanvas.paper.Point(0, 0);
-            let v1 = new this.papercanvas.paper.Point(0, 0);
-            let v2 = new this.papercanvas.paper.Point(0, 0);
-
-            if (this.selecteditems.length === 1) {
-                if (this.selecteditems[0].className !== "PointText") {
-                    rotation_point.x = this.selecteditems[0].bounds.center.x;
-                    rotation_point.y = this.selecteditems[0].bounds.center.y;
-                }
-                else {
-                    rotation_point.x = this.selecteditems[0].position.x;
-                    rotation_point.y = this.selecteditems[0].position.y;
-                }
-
-                v1.x = startpt.x - rotation_point.x;
-                v1.y = startpt.y - rotation_point.y;
-                v2.x = endpt.x - rotation_point.x;
-                v2.y = endpt.y - rotation_point.y;
-
-                this.selecteditems[0].rotate(v2.angle - v1.angle, rotation_point);
-            }
-            if (this.selecteditems.length > 1 && this.selection_node) {
-                rotation_point = this.selection_node.bounds.center;
-
-                v1.x = startpt.x - rotation_point.x;
-                v1.y = startpt.y - rotation_point.y;
-                v2.x = endpt.x - rotation_point.x;
-                v2.y = endpt.y - rotation_point.y;
-
-
-                for (let item of this.selecteditems) {
-                    item.rotate(v2.angle - v1.angle, rotation_point);
-                }
-            }
-
-            this.updateSelectionDisplay();
         }
     }
 

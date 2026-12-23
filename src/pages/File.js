@@ -36,21 +36,55 @@
  * 
  * SPDX-License-Identifier: GPL-3.0 
  */
-import { useContext } from 'react';
+import RecentProjects from '../components/RecentProjects';
+import { useContext, useState } from 'react';
 import AppContext from "../components/AppContext";
 import FileSaver from 'file-saver';
+import { editorString } from '../components/editorStrings';
+import { downloadBrowserProject } from '../components/downloadBrowserProject';
+import { standalone } from '../components/standalone';
+import { exportProjectSettings } from '../components/projectSettingsFile';
 const pywebview_env = `${process.env.REACT_APP_PYWEBVIEW}` === "true";
 
 const File = (props) => {
 
-    const { GetPaperCanvas, GetLocaleString, GetBackend} = useContext(AppContext);
-    let fileinput = null;
+    const context = useContext(AppContext);
+    const { GetPaperCanvas, GetLocaleString, GetBackend, Locale } = context;
+    const [fileError, setFileError] = useState('');
+    const [settingsResult, setSettingsResult] = useState(null);
+    const text = key => editorString(Locale, key);
+
+    const handleExportSettings = () => {
+        const blob = new Blob([exportProjectSettings(context)], {
+            type: 'application/json;charset=utf-8',
+        });
+        FileSaver.saveAs(blob, 'braillerap-design-settings.json');
+    };
+
+    const handleImportSettings = async event => {
+        const file = event.target.files[0];
+        const canvas = GetPaperCanvas();
+        if (!file || !canvas)
+            return;
+
+        event.target.value = '';
+        try {
+            await canvas.openProjectSettings(await file.text());
+            setSettingsResult({ message: text('designSettingsApplied') });
+        } catch {
+            setSettingsResult({ error: true, message: `${text('designSettingsError')} ${file.name}` });
+        }
+    };
 
     const handleSave = async (e) => {
         e.stopPropagation();
 
         let canv = GetPaperCanvas();
         let backend = GetBackend ();
+        if (standalone && canv) {
+            downloadBrowserProject(canv);
+            return;
+        }
 
         if (canv && backend) {
             // get data from display canvas
@@ -135,20 +169,30 @@ const File = (props) => {
         }
     };
 
-    const handleFileRead = () => {
-        let canv = GetPaperCanvas();
-        if (fileinput && canv) {
-            //console.log("call import json :" + fileinput.result);
-            canv.importJSON(fileinput.result);
+    const handleFileChange = async (event) => {
+        const file = event.target.files[0];
+        const canvas = GetPaperCanvas();
+        if (!file || !canvas)
+            return;
+
+        event.target.value = "";
+        try {
+            const source = await file.text();
+            if (standalone) {
+                const opened = await canvas.openProjectFile(source, file.name);
+                if (!opened) {
+                    setFileError(editorString(Locale, 'projectOpenDraftError'));
+                    return;
+                }
+            }
+            else
+                canvas.importJSON(source);
+            setFileError('');
+        } catch {
+            setFileError(`${editorString(Locale, 'projectFileError')} ${file.name}`);
         }
-    }
-    const handleFileChange = (e) => {
-        fileinput = new FileReader();
-        fileinput.onload = handleFileRead;
-        fileinput.readAsText(e.target.files[0]);
     };
-    
-    
+
     return (
         <>
             <div className='flex-none lg:flex lg:flex_row no-scrollbar'>
@@ -156,17 +200,31 @@ const File = (props) => {
                     <h3>{GetLocaleString("file.save")}</h3>
                     <button onClick={handleSave} className='btn btn-blue'>{GetLocaleString("file.save")}...</button>
                     &nbsp;
-                    <button onClick={handleSaveAs} className='btn btn-blue' disabled={! pywebview_env}>{GetLocaleString("file.saveas")}...</button>
+                    {!standalone && <button onClick={handleSaveAs} className='btn btn-blue' disabled={! pywebview_env}>{GetLocaleString("file.saveas")}...</button>}
                 </div>
                 <div className="Group">
                     <h3>{GetLocaleString("file.open")}</h3>
-                    <button onClick={handleLoad} className='btn btn-blue' disabled={! pywebview_env} >{GetLocaleString("file.open")}...</button>
-                    {pywebview_env === false && <input type="file" onChange={handleFileChange} className='btn btn-blue' />}
+                    {!standalone && <button onClick={handleLoad} className='btn btn-blue' disabled={! pywebview_env} >{GetLocaleString("file.open")}...</button>}
+                    {pywebview_env === false && <input type="file" aria-label={GetLocaleString("file.open")} onChange={handleFileChange} className='btn btn-blue' />}
+                    {fileError && <p role="alert" className="editor-file-error">{fileError}</p>}
                 </div>
 
             </div>
-            
-
+            {standalone && (
+                <>
+                    <section className="Group" aria-labelledby="design-settings-heading">
+                        <h3 id="design-settings-heading">{text('designSettings')}</h3>
+                        <p>{text('designSettingsHelp')}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button type="button" className="btn btn-blue" onClick={handleExportSettings}>{text('exportDesignSettings')}</button>
+                            <label htmlFor="design-settings-file">{text('importDesignSettings')}</label>
+                            <input id="design-settings-file" type="file" accept=".json,application/json" className="btn btn-blue max-w-full" onChange={handleImportSettings} />
+                        </div>
+                        <p role={settingsResult?.error ? 'alert' : undefined} aria-live="polite">{settingsResult?.message}</p>
+                    </section>
+                    <RecentProjects />
+                </>
+            )}
         </>
     );
 };

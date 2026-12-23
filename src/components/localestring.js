@@ -63,7 +63,7 @@ class LocaleString {
         return (this.locale[this.selectedlocale].reverse)
     }
     setLocaleCode(locale) {
-        if (locale in this.locale)
+        if (Object.prototype.hasOwnProperty.call(this.locale, locale))
             this.selectedlocale = locale;
 
     }

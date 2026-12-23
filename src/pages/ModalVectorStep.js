@@ -40,6 +40,7 @@
 import React, { useState, useContext, useEffect } from 'react';
 import Modal from 'react-modal'
 import AppContext from "../components/AppContext";
+import { standalone } from "../components/standalone";
 
 const ModalVectorStep = ({ show, handleOK, handleCancel, vectorstepmmlist, title}) => {
     const { GetLocaleString } = useContext(AppContext);
@@ -163,15 +164,17 @@ const ModalVectorStep = ({ show, handleOK, handleCancel, vectorstepmmlist, title
             }}>
             <Modal
                 isOpen={show}
-                contentLabel="Toto"
-                aria={{ hidden: false, label: ' ' }}
+                contentLabel={title}
                 onRequestClose={()=>{onCancel()}}
-                className='ModalView'
+                className={standalone ? 'editor-settings-dialog' : 'ModalView'}
+                overlayClassName={standalone ? 'editor-settings-overlay' : undefined}
+                parentSelector={standalone ? () => document.querySelector('.browser-editor') : undefined}
+                appElement={standalone ? document.querySelector('.editor-shell') : undefined}
             >
                 
-                <div className='MakeColumn100' >
+                <div className='MakeColumn100 editor-settings-columns' >
                     
-                    <div>
+                    <div className='editor-settings-list'>
                         <h2>{title ? title : ""}</h2>
                         <select
                             onChange={(e) => { 
@@ -184,7 +187,7 @@ const ModalVectorStep = ({ show, handleOK, handleCancel, vectorstepmmlist, title
                             value={SelectedStep}
                             id="steplist"
                             name="steplist"
-                            className='select'
+                            className='select editor-settings-options'
                             size="6"
                         >
                             {CustomStepmmList.map((item, index) => {
@@ -200,9 +203,9 @@ const ModalVectorStep = ({ show, handleOK, handleCancel, vectorstepmmlist, title
                         <div className='flex flex-col items-start text-left'>
                             {render_message()}
                             <div className='Group'>
-                                <legend className='text-xl font-bold'>{GetLocaleString("param.modal.details")}</legend>
-                                <fieldset className='border-1 border-btnborder rounded-md'>
-                                    <label for='myInputWUDiag'>
+                                <h3 className='text-xl font-bold'>{GetLocaleString("param.modal.details")}</h3>
+                                <fieldset className='border-1 border-btnborder rounded-md editor-settings-fields'>
+                                    <label htmlFor='myInputNameDiag'>
                                         {GetLocaleString("param.usable.diag.material")}:
                                     </label>
                                     <input type="text"
@@ -217,7 +220,7 @@ const ModalVectorStep = ({ show, handleOK, handleCancel, vectorstepmmlist, title
                                         }}
                                         className='textedit w-16 lg:w-200'
                                     />
-                                    <label for='myInputWUDiag'>
+                                    <label htmlFor='myInputWUDiag'>
                                         {GetLocaleString("param.diag.stepmm")}(mm):
                                     </label>
                                     <input type="number"
@@ -240,35 +243,35 @@ const ModalVectorStep = ({ show, handleOK, handleCancel, vectorstepmmlist, title
                                     
                                 </fieldset>
 
-                                <fieldset>
+                                <fieldset className='editor-settings-actions'>
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onAdd() }}
                                     >
                                         {GetLocaleString("param.modal.add")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue"
                                         onClick={() => { onDelete() }}
                                     >
                                         {GetLocaleString("param.modal.delete")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onUpdate() }}
                                     >
                                         {GetLocaleString("param.modal.update")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onDuplicate() }}
                                     >
                                         {GetLocaleString("param.modal.duplicate")}
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                 </fieldset>
-                                <fieldset>
+                                <fieldset className='editor-settings-actions'>
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onOk() }}
                                     >
                                         {GetLocaleString("param.modal.ok")}
 
-                                    </button>&nbsp;
+                                    </button>{!standalone && "\u00a0"}
                                     <button className="btn btn-blue lg:min-w-48"
                                         onClick={() => { onCancel() }}
                                     >

@@ -43,6 +43,8 @@ import AppContext from "../components/AppContext";
 import ModalPrintSize from "./ModalPrintSize";
 import ModalVectorStep from './ModalVectorStep';
 import { FaGear } from 'react-icons/fa6';
+import { browserBrailleTableKey, standalone } from '../components/standalone';
+import { saveNewProjectOptions } from '../components/browserDraft';
 
 function braille_info(fname, desc, lang, region, flags) {
   this.fname = fname;
@@ -91,7 +93,7 @@ class Parameters extends React.Component {
 
     console.log("componentdidmount parameter");
     let backend = this.context.GetBackend ();
-    if (backend) {
+    if (backend && !standalone) {
       let list = await backend.gcode_get_serial();
       console.log("gcode_get_serial return" + list, "#");
       let portinfo = [];
@@ -189,12 +191,20 @@ class Parameters extends React.Component {
   }
 
   handleChangeBraille(event) {
-    let option = {
-      ...this.context.Params,
-      brailletbl: event.target.value,
-      louisfilecheck: this.props.glouis.get_table_fname(event.target.value)
-    };
-    this.context.SetOption(option);
+    const value = event.target.value;
+    const index = standalone ? this.state.brailleinfo.findIndex(item => item.fname === value) : Number(value);
+    if (index < 0)
+      return;
+
+    const table = this.props.glouis.get_table_fname(index);
+    this.context.SetOption({ ...this.context.Params, brailletbl: index, louisfilecheck: table });
+    if (standalone) {
+      try {
+        window.localStorage.setItem(browserBrailleTableKey, table);
+      } catch {
+        // Keep the table selected for this session.
+      }
+    }
   }
   handleChangeLanguage(event) {
 
@@ -407,34 +417,30 @@ class Parameters extends React.Component {
     if (this.state.brailleinfo.length === 0) {
       return (<p> {this.context.GetLocaleString("param.nobrailletable")}</p>)
     }
-    let selectedtable = "";
-    if (this.context.Params.brailletbl < this.state.brailleinfo.length)
-      selectedtable = this.state.brailleinfo[this.context.Params.brailletbl].desc;
+    const selected = this.state.brailleinfo[this.context.Params.brailletbl];
     return (
       <>
 
         <p>
           {this.context.GetLocaleString("param.brailletable")}&nbsp;
-          <b>{selectedtable}</b>
+          <b>{selected?.desc}</b>
+          {standalone && selected && <> (<code>{selected.fname}</code>)</>}
         </p>
 
-        <label for="combobraille">
+        <label htmlFor="combobraille">
           {this.context.GetLocaleString("param.brailleselectlabel")}
         </label>
         <select className='select max-w-7/10'
           onChange={this.handleChangeBraille}
-          value={this.context.Params.brailletbl}
+          value={standalone ? selected?.fname ?? '' : this.context.Params.brailletbl}
           name="combobraille"
           id="combobraille"
         >
-          {this.state.brailleinfo.map((item, index) => {
-            if (index === this.context.Params.brailletbl)
-              return (<option key={index} value={index}>{item.lang + " - " + item.desc}</option>);
-            else
-              return (<option key={index} value={index}>{item.lang + " - " + item.desc}</option>);
-          })
-          }
-
+          {this.state.brailleinfo.map((item, index) => (
+            <option key={index} value={standalone ? item.fname : index}>
+              {item.lang + " - " + item.desc}
+            </option>
+          ))}
         </select>
 
       </>
@@ -456,10 +462,10 @@ class Parameters extends React.Component {
 
           <fieldset className='FormFieldset'>
             <legend>BrailleRAP</legend>
-            <label for="papersize">
+            <label htmlFor="papersize">
               {this.context.GetLocaleString("param.device_size")}
             </label>
-            <div>
+            <div className="editor-option-row">
               <select id="papersize"
                 className='select'
                 value={this.context.Params.SizeIndex}
@@ -474,6 +480,10 @@ class Parameters extends React.Component {
                   option.Paper.width = this.state.papersize[index].width;
                   option.Paper.height = this.state.papersize[index].height;
                   this.context.SetOption(option);
+                  if (standalone) {
+                    const { width, height } = option.Paper;
+                    saveNewProjectOptions({ SizeIndex: index, PaperSize: option.PaperSize, Paper: { width, height } });
+                  }
 
                   let canv = this.context.GetPaperCanvas();
                   if (canv) {
@@ -499,10 +509,10 @@ class Parameters extends React.Component {
               </button>
             </div>
 
-            <label for="usablepaper">
+            <label htmlFor="usablepaper">
               {this.context.GetLocaleString("param.usable_size")}
             </label>
-            <div>
+            <div className="editor-option-row">
 
               <select id="usablepaper"
                 value={this.context.Params.UsableSizeIndex}
@@ -518,6 +528,10 @@ class Parameters extends React.Component {
                   option.Paper.usableheight = this.state.paperusable[index].height;
                   console.log(option);
                   this.context.SetOption(option);
+                  if (standalone) {
+                    const { usablewidth, usableheight } = option.Paper;
+                    saveNewProjectOptions({ UsableSizeIndex: index, PaperUsableSize: option.PaperUsableSize, Paper: { usablewidth, usableheight } });
+                  }
 
                   let canv = this.context.GetPaperCanvas();
                   if (canv) {
@@ -545,11 +559,11 @@ class Parameters extends React.Component {
             </div>
 
 
-            <label for="vectorspace">
+            <label htmlFor="vectorspace">
 
               {this.context.GetLocaleString("param.path_step")}:
             </label>
-            <div>
+            <div className="editor-option-row">
               <select id="vectorspace"
                 value={this.context.Params.VectorIndex}
                 onChange={(e) => {
@@ -561,6 +575,8 @@ class Parameters extends React.Component {
                   option.VectorIndex = index;
                   option.stepvectormm = parseFloat(this.state.vectorspaces[index].step)
                   this.context.SetOption(option);
+                  if (standalone)
+                    saveNewProjectOptions({ VectorIndex: index, VectorSteps: option.VectorSteps, stepvectormm: option.stepvectormm });
 
                 }}
                 className='select'
@@ -584,67 +600,69 @@ class Parameters extends React.Component {
               </button>
             </div>
 
-            <label htmlFor='optimid' aria-label={this.context.GetLocaleString("param.optim_aria")} >
-              {this.context.GetLocaleString("param.path_optimbloc")}
-            </label>
-            <div>
-
-              <select id="optimid"
-                value={this.context.Params.OptimLevel}
-                onChange={this.handleChangeOptimLevel}
-                className='select'
-              >
-                {this.state.optimchoice.map((item, index) => {
-                  if (this.context.Params.OptimLevel === index)
-                    return (<option aria-selected={true} key={item} value={index}>{item}</option>);
-                  else
-                    return (<option aria-selected={false} key={item} value={index}>{item}</option>);
-                })
-                }
-
-
-              </select>
-
-            </div>
-
-
-
-
-
-            <div>
-              <label for="mySpeed">
-                {this.context.GetLocaleString("param.speed")}:
+            {!standalone && (<>
+              <label htmlFor='optimid' aria-label={this.context.GetLocaleString("param.optim_aria")} >
+                {this.context.GetLocaleString("param.path_optimbloc")}
               </label>
-              <input type="number"
-                min={3000}
-                max={12000}
-                defaultValue={this.context.Params.Speed}
-                id="mySpeed"
-                name="mySpeed"
-                onChange={(e) => {
-                  this.handleChangeNumeric('Speed', e.target.value);
-                }}
-                className='textedit w-25'
-              />
+              <div>
+
+                <select id="optimid"
+                  value={this.context.Params.OptimLevel}
+                  onChange={this.handleChangeOptimLevel}
+                  className='select'
+                >
+                  {this.state.optimchoice.map((item, index) => {
+                    if (this.context.Params.OptimLevel === index)
+                      return (<option aria-selected={true} key={item} value={index}>{item}</option>);
+                    else
+                      return (<option aria-selected={false} key={item} value={index}>{item}</option>);
+                  })
+                  }
 
 
-              <label for="myAccel">
-                {this.context.GetLocaleString("param.accel")}:
-              </label>
-              <input type="number"
-                min={500}
-                max={5000}
-                defaultValue={this.context.Params.Accel}
-                id="myAccel"
-                name="myAccel"
-                onChange={(e) => {
-                  this.handleChangeNumeric('Accel', e.target.value);
-                }}
-                className='textedit w-25'
-              />
-            </div>
+                </select>
+
+              </div>
+
+
+
+
+
+              <div>
+                <label for="mySpeed">
+                  {this.context.GetLocaleString("param.speed")}:
+                </label>
+                <input type="number"
+                  min={3000}
+                  max={12000}
+                  defaultValue={this.context.Params.Speed}
+                  id="mySpeed"
+                  name="mySpeed"
+                  onChange={(e) => {
+                    this.handleChangeNumeric('Speed', e.target.value);
+                  }}
+                  className='textedit w-25'
+                />
+
+
+                <label for="myAccel">
+                  {this.context.GetLocaleString("param.accel")}:
+                </label>
+                <input type="number"
+                  min={500}
+                  max={5000}
+                  defaultValue={this.context.Params.Accel}
+                  id="myAccel"
+                  name="myAccel"
+                  onChange={(e) => {
+                    this.handleChangeNumeric('Accel', e.target.value);
+                  }}
+                  className='textedit w-25'
+                />
+              </div>
+            </>)}
           </fieldset>
-          <fieldset className='FormFieldset'>
+          {!standalone && <fieldset className='FormFieldset'>
             <legend>
               Communication
             </legend>
@@ -655,7 +673,7 @@ class Parameters extends React.Component {
             >
               {this.context.GetLocaleString("param.buttonrefresh")}
             </button>
-          </fieldset>
+          </fieldset>}
 
           <fieldset className='FormFieldset'>
             <legend>Braille</legend>

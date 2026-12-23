@@ -39,6 +39,10 @@
 
 import React from 'react';
 import AppContext from '../components/AppContext';
+import { standalone } from '../components/standalone';
+import { Link } from 'react-router-dom';
+import { downloadBrowserProject } from '../components/downloadBrowserProject';
+import { editorString } from '../components/editorStrings';
 import paper from 'paper';
 import GeomToGCode from '../braillegeometry/GeomToGCode';
 import Modal from 'react-modal'
@@ -346,25 +350,42 @@ class Print extends React.Component {
         patternsvg = canv.getpatternsvg();
       }
 
-      console.log("construct page builder");
-      let builder = new PageBuilder(
-        this.context.GetPaper(),
-        canv,
-        patternsvg,
-        patstrategy,
-        this.context.Params,
-        this.context.GetBrailleReverse(),
-        this.context.PatternFillRule,
-        this.props.louis,
-        dashstroke,
-        strokestrategy,
-        this.context.ForceEdgeRule
-      );
+      const editorPaper = this.context.GetPaper();
+      const drawing = editorPaper.project;
+      let renderingProject = drawing;
+      try {
+        if (standalone) {
+          // PageBuilder converts shapes into paths as it works.
+          editorPaper.activate();
+          renderingProject = new editorPaper.Project();
+          for (const layer of drawing.layers) {
+            const copy = renderingProject.addLayer(layer.clone({ insert: false }));
+            if (layer === drawing.activeLayer)
+              copy.activate();
+          }
+        }
 
-
-      console.log("run page builder");
-      this.ptcloud = builder.buildpage();  // save dots for printing
-      console.log(this.ptcloud);
+        const builder = new PageBuilder(
+          editorPaper,
+          renderingProject,
+          patternsvg,
+          patstrategy,
+          this.context.Params,
+          this.context.GetBrailleReverse(),
+          this.context.PatternFillRule,
+          this.props.louis,
+          dashstroke,
+          strokestrategy,
+          this.context.ForceEdgeRule
+        );
+        this.ptcloud = builder.buildpage();
+      } finally {
+        if (renderingProject !== drawing) {
+          renderingProject.remove();
+          drawing.activate();
+        }
+        this.paper.activate();
+      }
       this.displaydotpreview(this.ptcloud);
     }
   }
@@ -477,23 +498,24 @@ class Print extends React.Component {
     else
       return (
         <>
-          <button className="btn btn-blue" onClick={this.HandleDownload}>
-            <div className='btn_icon'>
-              <FaDownload />
-
-              {this.context.GetLocaleString("print.download")}
-            </div>
-          </button>
-          &nbsp;
-          <button className="btn btn-blue" onClick={this.HandlePrint}>
-            <div className='btn_icon '>
-              <FaPrint />
-
-
-              {this.context.GetLocaleString("print.print")}
-            </div>
-          </button>
-          &nbsp;
+          {!standalone && (
+            <>
+              <button className="btn btn-blue" onClick={this.HandleDownload}>
+                <div className='btn_icon'>
+                  <FaDownload />
+                  {this.context.GetLocaleString("print.download")}
+                </div>
+              </button>
+              &nbsp;
+              <button className="btn btn-blue" onClick={this.HandlePrint}>
+                <div className='btn_icon '>
+                  <FaPrint />
+                  {this.context.GetLocaleString("print.print")}
+                </div>
+              </button>
+              &nbsp;
+            </>
+          )}
 
           <button className="btn btn-blue" onClick={this.HandleRefresh}>
             <div className='btn_icon'>
@@ -503,12 +525,20 @@ class Print extends React.Component {
               {this.context.GetLocaleString("print.refresh")}
             </div>
           </button>
+          {standalone && (
+            <button className="btn btn-blue" onClick={() => downloadBrowserProject(this.context.GetPaperCanvas())}>
+              {editorString(this.context.Locale, 'saveProject')}
+            </button>
+          )}
 
         </>
       );
 
   }
   render() {
+    const text = key => editorString(this.context.Locale, key);
+    const table = this.context.Params.brailletbl;
+    const tableName = standalone && this.props.louis?.get_table_fname(table);
     return (
       <>
         <Modal
@@ -546,10 +576,17 @@ class Print extends React.Component {
           </div>
           <div className="PrintTitle">
             <h3>{this.state.buildstatus}</h3>
+            {tableName && (
+              <p>
+                {text('brailleTable')}: {this.props.louis.get_table_description(table)} (<code>{tableName}</code>)
+                {' '}<Link className="underline" to="/parameter">{text('changeBrailleTable')}</Link>
+              </p>
+            )}
             {this.RenderPendingBuild()}
-
-
-            <p>{this.context.Params.comport}</p>
+            {standalone
+              ? <p className="editor-print-note">{text('desktopPrint')}</p>
+              : <p>{this.context.Params.comport}</p>
+            }
             <h3>{this.state.comevent}</h3>
 
           </div>

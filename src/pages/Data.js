@@ -36,7 +36,10 @@
  * 
  * SPDX-License-Identifier: GPL-3.0 
  */
-import { useContext, useState} from 'react'
+import { useContext } from 'react';
+import { Link } from 'react-router-dom';
+import { standalone } from '../components/standalone';
+import { editorString } from '../components/editorStrings';
 import AppContext from "../components/AppContext";
 import TreeView, { flattenTree } from 'react-accessible-treeview';
 import cx from "classnames";
@@ -53,104 +56,68 @@ const ArrowIcon = ({ isOpen, className }) => {
   return <IoMdArrowDropright className={classes} />;
 };
 
+function buildTree(items, ownerId) {
+  return items.filter(item => !standalone || (item.visible && !item.locked)).map(item => {
+    const name = item.className === 'PointText'
+      ? (standalone ? item.content : item.className + ' : ' + item.content)
+      : (standalone ? item.name || item.className : [item.className, item.name].filter(Boolean).join(' '));
+    const paperId = ownerId ?? item.id;
+    return {
+      name,
+      metadata: { paperId },
+      children: item.children ? buildTree(item.children, paperId) : [],
+    };
+  });
+}
+
 const Data = () => {
-  const { GetPaper } = useContext(AppContext);
-  // eslint-disable-next-line
-  const [expandedIds, setExpandedIds] = useState();
-  let paper = GetPaper();
-    
-  const buildchildtree = (paperelem, parent, childlist) => {
-    let childs = paperelem.children;
-    
-    for (let i = 0; i < childs.length; i++) {
+  const { GetPaper, GetPaperCanvas, GetLocaleString, Locale, Selected } = useContext(AppContext);
+  const layer = GetPaper()?.project?.activeLayer;
+  const items = layer ? buildTree(layer.children) : [];
+  const title = GetLocaleString("menu.data");
 
-      //if (childs[i].locked === true)
-      //  continue;
-
-      let elemchild = {};
-      let str = childs[i].className;
-      if (str === 'PointText')
-          str += ' : ' + childs[i].content
-      else 
-      {
-        if (childs[i].name)
-          str += " " + childs[i].name;
-      }
-      //str += ' ' + childs[i].matrix.values.toString ()    
-      //if (childs[i].matrix)
-      //  str = str + " m : " + childs[i].matrix;
-
-      elemchild['name'] = str ;
-       
-      if (childs[i].children) 
-      {
-          let gchildlist = [];    
-                           
-          if (childs[i].children)
-          {
-            gchildlist =  buildchildtree(childs[i], childs[i].id, gchildlist);
-            elemchild['children'] = gchildlist;
-          }
-      }
-      
-      childlist.push (elemchild);
- 
-      
-    }
-    return childlist;
-  }
-
-  let paperdata = [];
-  buildchildtree(paper.project.activeLayer, null, paperdata);
-
-  let datatmp = {name:"document", children:paperdata};
-
-  let data = flattenTree (datatmp);
-  
   return (
     <>
-
-      <h1>Data</h1>
-
-      
-      <div className='datatree'>
-      <TreeView
-        data={data} 
-        aria-label="Controlled expanded node tree"
-        expandedIds={expandedIds}
-        defaultExpandedIds={[1]}
-        nodeRenderer={({
-          element,
-          isBranch,
-          isExpanded,
-          isDisabled,
-          getNodeProps,
-          level,
-          handleExpand,
-        }) => {
-          return (
-            <div
-              {...getNodeProps({ onClick: handleExpand })}
-              style={{
-                marginLeft: 40 * (level - 1),
-                opacity: isDisabled ? 0.5 : 1,
-              }}
-            >
-              {isBranch && <ArrowIcon isOpen={isExpanded} />}
-              <span className="name">
-              {element.name}   
-              </span>
-            </div>
-          );
-        }}
-      />
-      </div>
-
-      
-
+      <h1>{title}</h1>
+      {standalone && Selected?.isCurrentSelection() && (
+        <Link className="underline" to="/position">{editorString(Locale, 'selectInPosition')}</Link>
+      )}
+      {items.length > 0 && (
+        <div className="datatree">
+          <TreeView
+            data={flattenTree({ name: title, children: items })}
+            aria-label={title}
+            defaultExpandedIds={standalone ? [] : [1]}
+            onNodeSelect={standalone ? ({ element, isSelected }) => {
+              if (isSelected)
+                GetPaperCanvas()?.selectItemById(element.metadata.paperId);
+            } : undefined}
+            nodeRenderer={({
+              element, isBranch, isExpanded, isDisabled, getNodeProps, level, handleExpand, handleSelect,
+            }) => (
+              <div
+                {...getNodeProps({ onClick: standalone ? handleSelect : handleExpand })}
+                style={{
+                  marginInlineStart: (standalone ? 16 : 40) * (level - 1),
+                  opacity: isDisabled ? 0.5 : 1,
+                }}
+              >
+                {isBranch && (
+                  <span onClick={standalone ? event => {
+                    event.stopPropagation();
+                    handleExpand(event);
+                  } : undefined}>
+                    <ArrowIcon isOpen={isExpanded} />
+                  </span>
+                )}
+                <span className="name">{element.name}</span>
+              </div>
+            )}
+          />
+        </div>
+      )}
     </>
   );
-
 };
 
 export default Data;

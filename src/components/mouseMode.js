@@ -41,7 +41,8 @@ const mouseMode = {
     NONE: 0,
     MOVE: 1,
     ROTATE:2,
-    SCALE: 3
+    SCALE: 3,
+    ROTATE_45: 4
   };
 
 export default mouseMode;

@@ -62,7 +62,7 @@ const EdgeStrokeStrict = (item) => {
 }
 class PageBuilder {
   constructor(paper, // paper instance
-    papercanvas,      // papercanvas instance
+    project,          // Paper.js project to render
     patternsvg,       // svg filling patterns list
     patstrategy,      // filling pattern strategy
     params,           // parameters 
@@ -74,7 +74,7 @@ class PageBuilder {
     forceedgerule      // force edge rule
   ) {
     this.paper = paper;
-    this.papercanvas = papercanvas;
+    this.project = project;
     this.patternsvg = patternsvg;
     this.patstrategy = patstrategy;
     this.params = params;
@@ -88,9 +88,7 @@ class PageBuilder {
 
 
   buildpage() {
-    let canv = this.papercanvas;
-
-    if (canv) {
+    if (this.project) {
       let patternsvg = this.patternsvg;
 
       let GeomTotal = []
@@ -101,8 +99,8 @@ class PageBuilder {
       // build braille and edge geometry
       let b = new BrailleToGeometry();
 
-      let bounds = canv.paper.project.activeLayer.bounds;
-      let element = canv.paper.project.activeLayer;
+      const element = this.project.activeLayer;
+      const bounds = element.bounds;
 
       this.plotItem(element,
         bounds,
@@ -134,7 +132,7 @@ class PageBuilder {
 
       /* brut strategy*/
       /*
-      if (canv.paper.project.activeLayer.children && patstrategy.isStrategyValid ())
+      if (element.children && patstrategy.isStrategyValid ())
       {
         this.FillPattern(element, bounds, GeomPattern, patstrategy, patternsvg);
         let FilteredPattern = f.filter(GeomPattern);
@@ -143,7 +141,7 @@ class PageBuilder {
       */
       // hit test strategy
 
-      if (canv.paper.project.activeLayer.children && this.patstrategy.isStrategyValid()) {
+      if (element.children && this.patstrategy.isStrategyValid()) {
         let usedpattern = {};
 
         this.FillPatternList(element, bounds, this.patstrategy,
@@ -164,7 +162,7 @@ class PageBuilder {
       }
       else {
         //console.log (">>>>>>>>> no pattern");
-        if (!canv.paper.project.activeLayer.children)
+        if (!element.children)
           console.log(">>>>>>>>> no children");
         if (!this.patstrategy.isStrategyValid())
           console.log(">>>>>>>>>>>>> no strategy");
@@ -240,8 +238,6 @@ class PageBuilder {
   }
 
   FillPatternHitTest(itempattern, patternid, GeomPattern, strategy, predicat) {
-    let canv = this.papercanvas;
-
     const hitOptions = {
       segments: true,
       stroke: false,
@@ -257,8 +253,8 @@ class PageBuilder {
         let stepvector = parseFloat(this.params.stepvectormm);
         for (let i = 0; i < patseg.length; i += (stepvector * PATTERNS_STEP_FACTOR)) {
           let dot = patseg.getPointAt(i);
-          let tdot = canv.paper.project.activeLayer.localToGlobal(dot);
-          let hitResult = canv.paper.project.hitTest(tdot, hitOptions);
+          let tdot = this.project.activeLayer.localToGlobal(dot);
+          let hitResult = this.project.hitTest(tdot, hitOptions);
 
           if (hitResult && hitResult.item) {
             let item = hitResult.item;
@@ -285,9 +281,9 @@ class PageBuilder {
         let stepvector = parseFloat(this.params.stepvectormm);
         for (let i = 0; i < path.length; i += (stepvector * PATTERNS_STEP_FACTOR)) {
           let dot = path.getPointAt(i);
-          let tdot = canv.paper.project.activeLayer.localToGlobal(dot);
+          let tdot = this.project.activeLayer.localToGlobal(dot);
 
-          let hitResult = canv.paper.project.hitTest(tdot, hitOptions);
+          let hitResult = this.project.hitTest(tdot, hitOptions);
 
           if (hitResult && hitResult.item) {
             let item = hitResult.item;

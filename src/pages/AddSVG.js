@@ -38,10 +38,15 @@
  */
 
 import React from 'react';
+import FileSaver from 'file-saver';
 import AppContext from "../components/AppContext";
+import { editorString } from "../components/editorStrings";
+import { standalone } from "../components/standalone";
+import { validatePastedSvg } from "../components/pastedSvg";
 
 const pywebview_env = `${process.env.REACT_APP_PYWEBVIEW}` === "true";
 const localweb_env = `${process.env.REACT_APP_LOCALWEB}` === "true";
+const pastedSvgFilename = 'pasted-artwork.svg';
 
 
 class AddSVG extends React.Component {
@@ -51,6 +56,9 @@ class AddSVG extends React.Component {
       super(props);
       this.state = {
           file: null,
+          fileError: '',
+          markup: '',
+          markupResult: null,
       }
       
       this.handleLoad = this.handleLoad.bind(this);
@@ -128,26 +136,55 @@ class AddSVG extends React.Component {
     }
   }
 
-  handleFileChange  (e)  
+  async handleFileChange(e)
   {
-    if (e.target.files) {
-      this.setState({file: e.target.files[0]});
-      
-      let p = this.context.GetPaperCanvas();
-      
-      console.log("svg import:", e.target.files[0]);
-      if (p)
-      {
-        p.importSvg(e.target.files[0], e.target.files[0].fname);
+    const file = e.target.files[0];
+    const canvas = this.context.GetPaperCanvas();
+    if (file && canvas) {
+      e.target.value = "";
+      try {
+        const source = await file.text();
+        await canvas.waitForProjectSwitch();
+        canvas.importSvg(source, file.name);
+        this.setState({file, fileError: ''});
+      } catch {
+        this.setState({fileError: `${editorString(this.context.Locale, 'svgFileError')} ${file.name}`});
       }
-      
+    }
+  }
+
+  handleCreate = async () => {
+    const canvas = this.context.GetPaperCanvas();
+    const { markup } = this.state;
+    if (!canvas)
+      return;
+
+    try {
+      validatePastedSvg(markup);
+      await canvas.waitForProjectSwitch();
+      canvas.importSvg(markup, pastedSvgFilename);
+      this.setState({ markupResult: { key: 'svgMarkupCreated' } });
+    } catch {
+      this.setState({ markupResult: { key: 'svgMarkupCreateError', error: true } });
     }
   };
-  
-  
+
+  handleSaveSvg = () => {
+    const { markup } = this.state;
+    try {
+      validatePastedSvg(markup);
+      FileSaver.saveAs(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), pastedSvgFilename);
+      this.setState({ markupResult: null });
+    } catch {
+      this.setState({ markupResult: { key: 'svgMarkupSaveError', error: true } });
+    }
+  };
+
   render ()
   {
-    console.log ("pywebview env", pywebview_env);
+    const text = key => editorString(this.context.Locale, key);
+    const { markup, markupResult } = this.state;
+    const emptyMarkup = !markup.trim();
     return (
       <>
         <h3>{this.context.GetLocaleString("svg.import")}</h3>
@@ -159,6 +196,7 @@ class AddSVG extends React.Component {
               
               <input type="file" onChange={this.handleFileChange} className='btn btn-blue' accept={"image/svg+xml"} />
               <div>
+                {this.state.fileError && <p role="alert" className="editor-file-error">{this.state.fileError}</p>}
                 {this.state.file && `${this.state.file.name} - ${this.state.file.type} - ${this.state.file}`}
               </div>
             </>
@@ -167,6 +205,34 @@ class AddSVG extends React.Component {
           <button onClick={this.handleLoad} className="btn btn-blue">{this.context.GetLocaleString("svg.importfile")}...</button>
           }
         </div>
+        {standalone && (
+          <section className="editor-svg-markup">
+            <label htmlFor="svg-markup">{text('svgMarkup')}</label>
+            <p id="svg-markup-help">{text('svgMarkupHelp')}</p>
+            <textarea
+              id="svg-markup"
+              aria-describedby="svg-markup-help"
+              rows={5}
+              wrap="off"
+              spellCheck={false}
+              value={markup}
+              onChange={event => this.setState({ markup: event.target.value, markupResult: null })}
+            />
+            <div className="editor-text-fields">
+              <button type="button" className="btn btn-blue" disabled={emptyMarkup} onClick={this.handleCreate}>
+                {text('svgMarkupCreate')}
+              </button>
+              <button type="button" className="btn btn-blue" disabled={emptyMarkup} onClick={this.handleSaveSvg}>
+                {text('svgMarkupSave')}
+              </button>
+            </div>
+            {markupResult && (
+              <p role={markupResult.error ? 'alert' : 'status'} className={markupResult.error ? 'editor-file-error' : undefined}>
+                {text(markupResult.key)}
+              </p>
+            )}
+          </section>
+        )}
       </>
     );
   }

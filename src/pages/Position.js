@@ -36,7 +36,7 @@
  * 
  * SPDX-License-Identifier: GPL-3.0 
  */
-import { useState, useContext } from 'react';
+import { useState, useContext, useEffect } from 'react';
 import AppContext from "../components/AppContext";
 import { PiAlignCenterHorizontalBold } from "react-icons/pi";
 import { PiAlignLeftBold } from "react-icons/pi";
@@ -48,6 +48,8 @@ import { PiSplitVerticalBold } from "react-icons/pi";
 import { PiSplitHorizontalBold } from "react-icons/pi";
 
 
+import { standalone } from '../components/standalone';
+
 const Position = () => {
 
     const { Size, Position, Angle, Scale, GetPaperCanvas, GetLocaleString, MultipleSelection } = useContext(AppContext);
@@ -55,6 +57,17 @@ const Position = () => {
     const [NewY, setNewY] = useState(0);
     const [NewAngle, setNewAngle] = useState(0);
     const [NewScale, setNewScale] = useState(1);
+
+    const [x, y] = Position;
+    useEffect(() => {
+        if (standalone) {
+            setNewX(x.toFixed(2));
+            setNewY(y.toFixed(2));
+            setNewAngle(Angle.toFixed(2));
+            setNewScale(Scale.toFixed(2));
+        }
+    }, [x, y, Angle, Scale]);
+
 
     const handleSetPosition = (e) => {
         e.stopPropagation();
@@ -140,7 +153,7 @@ const Position = () => {
         <>
 
 
-            <div className='div_column'>
+            <div className='div_column position-metrics'>
                 <div className="Group">
                     <h3>{GetLocaleString("position.position")} (mm)</h3>
                     <p>{Position[0].toFixed(2)} - {Position[1].toFixed(2)}</p>
@@ -159,12 +172,13 @@ const Position = () => {
 
                 </div>
             </div>
-            <div className='div_column'>
-                <div className="Group -mt-px">
-                    <p>
+            <div className='div_column position-fields'>
+                <div className="Group position-xy">
+                    <p className="position-field position-x">
                         <label>
                             X: <input type="number"
                                 name="myInputX"
+                                value={standalone ? NewX : undefined}
                                 className='textedit w-25'
                                 onChange={(e) => { setNewX(e.target.value) }}
                                 onKeyDown={(e) => {
@@ -175,10 +189,11 @@ const Position = () => {
                             />
                         </label>
                     </p>
-                    <p>
+                    <p className="position-field">
                         <label>
                             Y: <input type="number"
                                 name="myInputY"
+                                value={standalone ? NewY : undefined}
                                 className='textedit w-25'
                                 onChange={(e) => { setNewY(e.target.value) }}
                                 onKeyDown={(e) => {
@@ -191,12 +206,13 @@ const Position = () => {
                     </p>
                     <button onClick={handleSetPosition} className='btn btn-blue w-full self-end'>{GetLocaleString("position.setposition")}</button>
                 </div>
-                <div className="Group -ml-px -mt-px">
-                    <p>
+                <div className="Group position-angle">
+                    <p className="position-field">
                         <label>
                             {GetLocaleString("position.angle")}:
                             <input type="number"
                                 name="myInputA"
+                                value={standalone ? NewAngle : undefined}
                                 className='textedit w-25'
                                 onChange={(e) => { setNewAngle(e.target.value) }}
                                 onKeyDown={(e) => { if (e.key === "Enter") { handleSetAngle(e); } }} />
@@ -207,12 +223,13 @@ const Position = () => {
                         onClick={handleSetAngle}
                         className='btn btn-blue w-full self-end'>{GetLocaleString("position.setangle")}</button>
                 </div>
-                <div className="Group -ml-px -mt-px">
-                    <div>
+                <div className="Group position-scale">
+                    <div className="position-field">
                         <label>
                             {GetLocaleString("position.scale")}:
                             <input type="number"
                                 name="myInputS"
+                                value={standalone ? NewScale : undefined}
                                 className='textedit w-25'
                                 onChange={(e) => { setNewScale(e.target.value) }}
                                 onKeyDown={(e) => { if (e.key === "Enter") { handleSetScale(e); } }}

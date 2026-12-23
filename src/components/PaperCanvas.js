@@ -44,7 +44,16 @@ import mouseState from './mouseState.js';
 import mouseMode from './mouseMode.js'
 import patterns from '../patterns/patterns.js'
 import PaperCanvasSelection from './PaperCanvasSelection.js';
+import { standalone } from './standalone';
+import { editorString } from './editorStrings';
+import {
+  applyDraftSettings, clearActiveBrowserDraft, getDraftSettings, getNewProjectSettings,
+  projectFilename, readRecentProject, removeRecentProject, saveBrowserDraft,
+} from './browserDraft';
+import { readBrowserPreference, saveBrowserPreference } from './browserPreferences';
+import { importProjectSettings } from './projectSettingsFile';
 
+const MAX_DRAWING_HISTORY = 30;
 
 
 
@@ -56,6 +65,22 @@ class PaperCanvas extends React.Component {
     super(props);
     this.divref = React.createRef();
     this.canvasRef = React.createRef();
+    this.viewportRef = React.createRef();
+    const zoom = standalone && Number(readBrowserPreference('zoom'));
+    this.state = { viewZoom: [1, 1.5, 2, 3].includes(zoom) ? zoom : 1, panning: false };
+    this.draftSettings = '';
+    this.pendingDraft = null;
+    this.draftWrite = null;
+    this.draftSaveFailed = false;
+    this.projectId = props.initialDraft?.id;
+    this.projectName = props.initialDraft?.untitled ? null : projectFilename(props.initialDraft?.name);
+    this.projectChange = null;
+    this.projectSwitch = null;
+    this.undoDrawings = [];
+    this.redoDrawings = [];
+    this.historyDrawing = null;
+    this.dragEdited = false;
+    this.panStart = null;
 
     this.mouseDown = this.mouseDown.bind(this);
     this.mouseUp = this.mouseUp.bind(this);
@@ -89,12 +114,13 @@ class PaperCanvas extends React.Component {
 
     this.rotate = false;
     this.mousemode = mouseMode.MOVE;
-    this.zoom = 1;
     this.pixelRatio = 1;
     this.mousex = -1;
     this.mousey = -1;
     this.clicked_down = null;
     this.orig_scale = 1;
+    this.resizeAnchor = null;
+    this.rotationDrag = null;
     this.timer = null;
     this.counter = 0;
     this.patternsvg = [];
@@ -202,13 +228,13 @@ class PaperCanvas extends React.Component {
     this.paper.project.view.viewSize = [canvasWidth, canvasHeight];
   }
   computeRatio() {
-    let canvasWidth = this.canvasRef.current.offsetWidth;
-    let canvasHeight = this.canvasRef.current.offsetHeight;
+    const viewport = standalone ? this.viewportRef.current : this.canvasRef.current;
+    const canvasWidth = viewport.offsetWidth;
+    const canvasHeight = viewport.offsetHeight;
     let xratio = canvasWidth / this.context.Params.Paper.width;
     let yratio = canvasHeight / this.context.Params.Paper.height;
     let pixelMillimeterRatio = Math.min(xratio, yratio);
 
-    this.zoom = 1;
     this.pixelRatio = pixelMillimeterRatio;
   }
   paperActiveLayerSetScaling(scaling) {
@@ -261,7 +287,8 @@ class PaperCanvas extends React.Component {
     this.paper.view.on('mousemove', this.mouseMove);
     this.paper.view.on('mouseup', this.mouseUp);
     this.paper.view.on('mousedown', this.mouseDown);
-    this.paper.view.on('keyup', this.handleKeyUp)
+    if (!standalone)
+      this.paper.view.on('keyup', this.handleKeyUp);
   }
   initFrame() {
     let bounds = new this.paper.Path.Rectangle(0, 0, this.context.Params.Paper.width, this.context.Params.Paper.height);
@@ -325,6 +352,219 @@ class PaperCanvas extends React.Component {
 
     //register global resize callback
     this.context.SetResizeCB(this.resizeanddelay);
+    if (standalone) {
+      this.applyViewZoom();
+      this.draftSettings = JSON.stringify(getDraftSettings(this.context));
+      let history;
+      if (this.props.initialDraft) {
+        try {
+          this.importJSON(this.props.initialDraft.drawing, false);
+          history = this.props.initialDraft.history;
+          if (this.projectId)
+            this.props.onDraftStatus('draftSaved');
+          else
+            this.recordDraft();
+        } catch {
+          this.props.onDraftStatus('draftUnavailable');
+        }
+        this.props.onDraftReady(true);
+      }
+      this.resetDrawingHistory(history);
+    }
+  }
+
+  componentDidUpdate() {
+    if (!standalone)
+      return;
+
+    const settings = JSON.stringify(getDraftSettings(this.context));
+    if (this.projectChange) {
+      const change = this.projectChange;
+      this.projectChange = null;
+      this.OnPaperParamChange();
+      if (change === 'new') {
+        this.draftSettings = settings;
+      } else {
+        this.recordDraft();
+      }
+    } else if (this.draftSettings !== settings) {
+      this.recordDraft();
+    }
+  }
+
+  async waitForProjectSwitch() {
+    try {
+      await this.projectSwitch;
+    } catch {
+      // A failed switch leaves the previous drawing available.
+    }
+  }
+
+  async openProjectFile(source, filename) {
+    await this.waitForProjectSwitch();
+    try {
+      await this.ensureDraftSaved();
+    } catch {
+      return false;
+    }
+    this.importJSON(source, false);
+    this.projectId = null;
+    this.projectName = filename;
+    this.resetDrawingHistory();
+    this.recordDraft();
+    return true;
+  }
+
+  async openRecentProject(id) {
+    const project = await readRecentProject(id);
+    if (!project)
+      throw new Error('Project is unavailable');
+
+    await this.ensureDraftSaved();
+    this.importJSON(project.drawing, false);
+    this.projectId = project.id;
+    this.projectName = project.untitled ? null : projectFilename(project.name);
+    this.resetDrawingHistory(project.history);
+    this.props.onProjectName(this.projectName);
+    this.projectChange = 'restore';
+    applyDraftSettings(this.context, this.props.louis, project.settings);
+  }
+
+  async openProjectSettings(source) {
+    const settings = importProjectSettings(source, this.props.louis);
+    await this.waitForProjectSwitch();
+    this.projectChange = 'settings';
+    applyDraftSettings(this.context, this.props.louis, settings);
+  }
+
+  async ensureDraftSaved() {
+    await this.draftWrite;
+    if (this.draftSaveFailed)
+      throw new Error('The current project could not be saved');
+  }
+
+  async newBrowserProject() {
+    await this.ensureDraftSaved();
+    await clearActiveBrowserDraft();
+    this.DeleteAll(false);
+    this.resetDrawingHistory();
+    this.projectId = null;
+    this.projectName = null;
+    this.props.onProjectName(null);
+    this.projectChange = 'new';
+    applyDraftSettings(this.context, this.props.louis, getNewProjectSettings(), readBrowserPreference('brailleTable'));
+    this.props.onDraftStatus('');
+  }
+
+  async removeBrowserProject(id) {
+    await this.draftWrite;
+    await removeRecentProject(id);
+    if (this.projectId === id)
+      this.props.onDraftStatus('');
+  }
+
+  drawingSnapshot() {
+    const layers = this.paper.project.exportJSON({ precision: 8, asString: false });
+    const contents = layers[0]?.[0] === 'dictionary' ? layers[1] : layers;
+    for (const [, layer] of contents) {
+      // Omit view transforms and the editor's temporary frames and selection overlay.
+      delete layer.matrix;
+      delete layer.pivot;
+      if (layer.children) {
+        layer.children = layer.children.filter(([, item]) =>
+          !(item?.locked && ['paperbox', 'utilbox', 'select', 'selection'].includes(item.name))
+        );
+      }
+    }
+    return JSON.stringify(layers);
+  }
+
+  notifyHistoryChange() {
+    this.context.setDrawingHistory({ undo: this.undoDrawings.length > 0, redo: this.redoDrawings.length > 0 });
+  }
+
+  resetDrawingHistory(history) {
+    this.undoDrawings = history?.undo?.slice(-MAX_DRAWING_HISTORY) ?? [];
+    this.redoDrawings = history?.redo?.slice(-MAX_DRAWING_HISTORY) ?? [];
+    this.historyDrawing = this.drawingSnapshot();
+    this.notifyHistoryChange();
+  }
+
+  restoreDrawingHistory(action) {
+    const [from, to] = action === 'undo'
+      ? [this.undoDrawings, this.redoDrawings]
+      : [this.redoDrawings, this.undoDrawings];
+    if (!from.length || this.projectSwitch || this.dragEdited)
+      return;
+
+    this.importJSON(from[from.length - 1], false);
+    to.push(this.historyDrawing);
+    from.pop();
+    this.historyDrawing = this.drawingSnapshot();
+    this.notifyHistoryChange();
+    this.signalSelectedChange();
+    this.recordDraft();
+  }
+
+  recordDraft = () => {
+    if (!standalone)
+      return;
+
+    try {
+      const drawing = this.drawingSnapshot();
+      if (this.historyDrawing !== drawing) {
+        if (this.historyDrawing !== null) {
+          this.undoDrawings.push(this.historyDrawing);
+          if (this.undoDrawings.length > MAX_DRAWING_HISTORY)
+            this.undoDrawings.shift();
+          this.redoDrawings = [];
+          this.notifyHistoryChange();
+        }
+        this.historyDrawing = drawing;
+      }
+
+      this.draftSettings = JSON.stringify(getDraftSettings(this.context));
+      this.projectId ??= window.crypto.randomUUID();
+      if (!this.projectName) {
+        const artwork = this.paper.project.activeLayer.children.find(
+          item => !item.locked && /\.svg$/i.test(item.name || '')
+        );
+        this.projectName = artwork?.name;
+      }
+      this.props.onProjectName(this.projectName);
+      this.pendingDraft = {
+        id: this.projectId,
+        name: this.projectName || projectFilename(editorString(this.context.Locale, 'untitledProject')),
+        untitled: !this.projectName,
+        updatedAt: Date.now(),
+        drawing, settings: JSON.parse(this.draftSettings),
+        history: { undo: [...this.undoDrawings], redo: [...this.redoDrawings] },
+      };
+      if (!this.draftWrite)
+        this.draftWrite = this.flushDraft();
+    } catch {
+      this.draftSaveFailed = true;
+      this.props.onDraftStatus('draftUnavailable');
+    }
+  };
+
+  async flushDraft() {
+    this.props.onDraftStatus('draftSaving');
+    try {
+      while (this.pendingDraft) {
+        const draft = this.pendingDraft;
+        this.pendingDraft = null;
+        await saveBrowserDraft(draft);
+      }
+      this.draftSaveFailed = false;
+      this.props.onDraftStatus('draftSaved');
+    } catch {
+      this.draftSaveFailed = true;
+      this.pendingDraft = null;
+      this.props.onDraftStatus('draftUnavailable');
+    } finally {
+      this.draftWrite = null;
+    }
   }
   resizeanddelay() {
     //console.log ("resizeanddelay");
@@ -350,6 +590,7 @@ class PaperCanvas extends React.Component {
       //this.selected.position.y = y;
       this.selected.setAbsolutePosition(x, y);
       this.signalSelectedChange();
+      this.recordDraft();
     }
   }
 
@@ -362,6 +603,7 @@ class PaperCanvas extends React.Component {
       //this.selected.position.y = y;
       this.selected.setAbsoluteAngle(angle);
       this.signalSelectedChange();
+      this.recordDraft();
     }
   }
 
@@ -371,6 +613,7 @@ class PaperCanvas extends React.Component {
     if (this.selected) {
       this.selected.setAbsoluteScale(s);
       this.signalSelectedChange();
+      this.recordDraft();
     }
   }
   
@@ -493,45 +736,55 @@ class PaperCanvas extends React.Component {
 
 
     this.signalSelectedChange();
+    this.recordDraft();
   }
 
   importSvg(data, fname) {
-
-    let isvg = this.paper.project.importSVG(data, (item) => {
-
+    const project = this.paper.project;
+    const place = item => {
       item.strokeScaling = false;
       item.pivot = item.bounds.topLeft;
-
-      item.position = new this.paper.Point((this.context.Params.Paper.width - item.bounds.width) / 2,
-        (this.context.Params.Paper.height - item.bounds.height) / 2);
-
-      let mmPerPixels = 1;
-
-      item.scale(mmPerPixels);
+      item.position = new this.paper.Point(
+        (this.context.Params.Paper.width - item.bounds.width) / 2,
+        (this.context.Params.Paper.height - item.bounds.height) / 2
+      );
       item.bounds.selected = false;
 
       if (item.bounds.width > this.context.Params.Paper.width ||
-        item.bounds.height > this.context.Params.Paper.height) {
-        let scale = Math.min(this.context.Params.Paper.width / item.bounds.width,
+          item.bounds.height > this.context.Params.Paper.height) {
+        item.scaling = Math.min(this.context.Params.Paper.width / item.bounds.width,
           this.context.Params.Paper.height / item.bounds.height);
-        item.scaling = scale;
         item.position.x = 0;
         item.position.y = 0;
-
       }
 
       item.name = fname;
       item.locked = false;
+    };
 
+    project.activate();
+    if (!standalone) {
+      const item = project.importSVG(data, place);
+      project.activeLayer.addChild(item);
       return item;
-    });
+    }
 
-    this.paper.project.activeLayer.addChild(isvg);
+    const document = new DOMParser().parseFromString(data, "image/svg+xml");
+    const source = document.documentElement;
+    if (source.localName !== "svg" || document.querySelector("parsererror"))
+      throw new Error("Invalid SVG document");
 
-    return isvg;
+    const item = project.importSVG(source, { insert: false });
+    if (!item || item.isEmpty())
+      throw new Error("No SVG artwork found");
+
+    place(item);
+    project.activeLayer.addChild(item);
+    this.recordDraft();
+    return item;
   }
 
-  DeleteAll() {
+  DeleteAll(saveDraft = true) {
 
     this.paper.activate();
     this.selected = new PaperCanvasSelection(this);
@@ -547,7 +800,8 @@ class PaperCanvas extends React.Component {
 
     this.deleteFrame();
     this.initFrame();
-    //this.paper.view.draw();
+    if (saveDraft)
+      this.recordDraft();
   }
   SelectedDelete() {
     if (this.selected.isCurrentSelection()) {
@@ -559,16 +813,19 @@ class PaperCanvas extends React.Component {
 
       // signal change
       this.signalSelectedChange();
+      this.recordDraft();
     }
   }
   SelectedUp() {
     if (this.selected.isCurrentSelection()) {
       this.selected.bringToFront();
+      this.recordDraft();
     }
   }
   SelectedDown() {
     if (this.selected.isCurrentSelection()) {
       this.selected.sendToBack();
+      this.recordDraft();
     }
   }
 
@@ -576,24 +833,28 @@ class PaperCanvas extends React.Component {
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedAlignBottom();
+      this.recordDraft();
     }
   }
   SelectedAlignCenterH ()
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedAlignCenterH();
+      this.recordDraft();
     }
   }
   SelectedAlignCenterV ()
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedAlignCenterV();
+      this.recordDraft();
     }
   }
   SelectedAlignLeftH ()
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedAlignLeftH();
+      this.recordDraft();
     }
   }
 
@@ -601,6 +862,7 @@ class PaperCanvas extends React.Component {
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedAlignRightH();
+      this.recordDraft();
     }
   }
   
@@ -608,6 +870,7 @@ class PaperCanvas extends React.Component {
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedAlignTop();
+      this.recordDraft();
     }
   }
 
@@ -615,6 +878,7 @@ class PaperCanvas extends React.Component {
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedDispatchH();
+      this.recordDraft();
     }
   }
   
@@ -622,6 +886,7 @@ class PaperCanvas extends React.Component {
   {
     if (this.selected.isCurrentSelection()) {
       this.selected.SelectedDispatchV();
+      this.recordDraft();
     }
   }
 
@@ -672,26 +937,37 @@ class PaperCanvas extends React.Component {
     return data;
   }
 
-  importJSON(data) {
+  importJSON(data, saveDraft = true) {
 
     this.paper.activate();
-    this.paper.project.clear();
-    this.initPaper();
+    const project = this.paper.project;
+    if (standalone) {
+      // Let Paper.js read the file in an isolated project before touching the drawing.
+      const candidate = new this.paper.Project();
+      try {
+        const imported = candidate.importJSON(data);
+        const layers = Array.isArray(imported) ? imported : [imported];
+        if (!layers.length || layers.some(layer => !(layer instanceof this.paper.Layer)
+            || layer.project !== candidate))
+          throw new Error("Invalid project layers");
 
-    // save active layer id before importing
-    const prevlayerid = this.paper.project.activeLayer.id;
-
-    // import data
-
-    this.paper.project.importJSON(data);
-
-    // remove old empty layer
-    for (let i = 0; i < this.paper.project.layers.length; i++) {
-      if (this.paper.project.layers[i].id === prevlayerid) {
-
-        this.paper.project.layers[i].remove();
-        break;
+        project.activate();
+        this.deselectAll();
+        this.selected.hideSelection();
+        project.clear();
+        for (const layer of layers)
+          project.addLayer(layer);
+        project.layers[project.layers.length - 1].activate();
+      } finally {
+        candidate.remove();
+        project.activate();
       }
+    } else {
+      project.clear();
+      this.initPaper();
+      const emptyLayer = project.activeLayer;
+      project.importJSON(data);
+      emptyLayer.remove();
     }
 
     // reset new layer transform matrix
@@ -705,7 +981,20 @@ class PaperCanvas extends React.Component {
     this.deleteFrame();
     this.initFrame();
     this.temporesize();
-    //this.paper.view.draw();
+    if (saveDraft)
+      this.recordDraft();
+  }
+
+  selectItemById(id) {
+    const item = this.paper.project.activeLayer.children.find(
+      candidate => candidate.id === id && candidate.visible && !candidate.locked
+    );
+    if (item) {
+      this.selected.setItems([item]);
+      this.selected.createSelectionDisplay();
+      this.context.setMultipleSelection(false);
+      this.signalSelectedChange();
+    }
   }
 
   signalSelectedChange() {
@@ -888,44 +1177,43 @@ class PaperCanvas extends React.Component {
           break;
 
         case mouseMode.ROTATE:
-          {
-
-            let mousepos = new this.paper.Point(0, 0);
-            mousepos.x = event.point.x / this.paper.project.activeLayer.scaling.x;
-            mousepos.y = event.point.y / this.paper.project.activeLayer.scaling.y;
-
-            let delta = new this.paper.Point(0, 0);
-            delta.x = event.delta.x / this.paper.project.activeLayer.scaling.x;
-            delta.y = event.delta.y / this.paper.project.activeLayer.scaling.y;
-
-            let start = new this.paper.Point(0, 0);
-            start.x = mousepos.x - delta.x;
-            start.y = mousepos.y - delta.y;
-
-            if (this.selected.getSelectionCount() > 0) {
-              this.selected.relative_rotate(start, mousepos);
+        case mouseMode.ROTATE_45: {
+          const drag = this.rotationDrag;
+          if (drag) {
+            const point = this.paper.project.activeLayer.globalToLocal(event.point);
+            const direction = point.subtract(drag.center);
+            if (!direction.isZero()) {
+              drag.freeAngle += drag.direction.getDirectedAngle(direction);
+              drag.direction = direction;
+              const step = this.mousemode === mouseMode.ROTATE_45 ? 45 : (event.modifiers.shift ? 90 : 0);
+              const angle = step
+                ? Math.round(drag.freeAngle / step) * step
+                : drag.freeAngle;
+              this.selected.rotateBy(angle - drag.appliedAngle, drag.center);
+              drag.appliedAngle = angle;
             }
           }
           break;
-        case mouseMode.SCALE:
-          {
-            if (this.selected.className === "PointText")
-              return; // cant scale Braille
+        }
 
-            let orig_dist = this.clicked_down.getDistance(this.selected.getTopLeftPosition());
-            let new_dist = this.paper.project.activeLayer.globalToLocal(event.point).getDistance(this.selected.getTopLeftPosition());
-            let ratio = this.orig_scale;
-            if (orig_dist !== 0)
-              ratio = (new_dist * this.orig_scale) / orig_dist;
-            this.setScaleCurrent(ratio);
+        case mouseMode.SCALE: {
+          if (!this.resizeAnchor)
+            break;
 
-          }
+          const point = this.paper.project.activeLayer.globalToLocal(event.point);
+          const startDistance = this.clicked_down.getDistance(this.resizeAnchor);
+          const distance = point.getDistance(this.resizeAnchor);
+          if (startDistance > 0 && distance > 0)
+            this.selected.setAbsoluteScale(this.orig_scale * distance / startDistance);
+
           break;
+        }
         default:
           console.error("Incorrect value in this.mousemode");
           break;
       }
 
+      this.dragEdited = true;
       // update selection rectangle position
       this.selected.updateSelectionDisplay();
 
@@ -957,7 +1245,13 @@ class PaperCanvas extends React.Component {
       }
     }
 
+    if (this.dragEdited) {
+      this.dragEdited = false;
+      this.recordDraft();
+    }
     this.mouse_state = mouseState.NONE;
+    this.resizeAnchor = null;
+    this.rotationDrag = null;
 
     // clear selection rectangle values 
     this.selecttool_start = null;
@@ -977,15 +1271,25 @@ class PaperCanvas extends React.Component {
     mousepos.y = event.point.y / this.paper.project.activeLayer.scaling.y;
 
     if (this.selected.isCurrentSelection()) {
-      // save some values for geometric manipulation
-      this.clicked_down = this.paper.project.activeLayer.globalToLocal(event.point);
-      this.orig_scale = 1; //this.getScaleItem(this.selected);
-
-
-      // check if the selection was clicked  
       if (this.selected.hitTest(mousepos)) {
-        // we will transform the selection
         this.mouse_state = mouseState.MOVE;
+        const point = this.paper.project.activeLayer.globalToLocal(event.point);
+
+        if (this.mousemode === mouseMode.SCALE &&
+            this.selected.getSelectionClassname() !== "PointText") {
+          this.clicked_down = point;
+          this.orig_scale = this.selected.getSelectionScale();
+          this.resizeAnchor = this.selected.getTopLeftPosition();
+        } else if (this.mousemode === mouseMode.ROTATE || this.mousemode === mouseMode.ROTATE_45) {
+          const center = this.selected.getRotationCenter();
+          const angle = this.selected.getSelectionAngle();
+          this.rotationDrag = {
+            center,
+            direction: point.subtract(center),
+            freeAngle: angle,
+            appliedAngle: angle,
+          };
+        }
 
         this.signalSelectedChange();
       }
@@ -1320,7 +1624,107 @@ class PaperCanvas extends React.Component {
       </>
     );
   }
+  applyViewZoom = () => {
+    const { viewZoom } = this.state;
+    this.forceCanvasPixelSize();
+    this.paper.project.view.matrix.set(viewZoom, 0, 0, viewZoom, 0, 0);
+    if (viewZoom === 1)
+      this.viewportRef.current.scrollTo(0, 0);
+  };
+
+  setViewZoom(viewZoom) {
+    saveBrowserPreference('zoom', viewZoom);
+    this.setState(({ panning }) => ({ viewZoom, panning: viewZoom > 1 && panning }), this.applyViewZoom);
+  }
+
+  startPan = event => {
+    if (!this.state.panning || event.pointerType !== 'mouse' || event.button !== 0)
+      return;
+
+    const viewport = event.currentTarget;
+    this.panStart = {
+      x: event.clientX + viewport.scrollLeft,
+      y: event.clientY + viewport.scrollTop,
+    };
+    viewport.setPointerCapture(event.pointerId);
+  };
+
+  movePan = event => {
+    if (this.panStart) {
+      event.currentTarget.scrollTo(
+        this.panStart.x - event.clientX,
+        this.panStart.y - event.clientY
+      );
+    }
+  };
+
+  endPan = () => {
+    this.panStart = null;
+  };
+
+  handleCanvasKey = event => {
+    const direction = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+    if (direction && this.selected.isCurrentSelection()) {
+      event.preventDefault();
+      this.selected.offsetPosition(...direction);
+      this.selected.updateSelectionDisplay();
+      this.signalSelectedChange();
+      this.recordDraft();
+    }
+  };
+
+  renderBrowserCanvas() {
+    const { viewZoom, panning } = this.state;
+    const text = key => editorString(this.context.Locale, key);
+    return (
+      <div className="editor-canvas-frame">
+        <div className="editor-canvas-controls" role="group" aria-label={text('canvasView')}>
+          <button type="button" onClick={() => this.setViewZoom(1)}>{text('fitPage')}</button>
+          <label>
+            {text('zoom')}
+            <select aria-label={text('zoom')} value={viewZoom} onChange={event => this.setViewZoom(Number(event.target.value))}>
+              {[1, 1.5, 2, 3].map(value => <option key={value} value={value}>{value * 100}%</option>)}
+            </select>
+          </label>
+          <button
+            type="button"
+            aria-pressed={panning}
+            disabled={viewZoom === 1}
+            onClick={() => this.setState({ panning: !panning })}
+          >
+            {text('pan')}
+          </button>
+        </div>
+        <div
+          className={'editor-canvas-viewport' + (panning ? ' is-panning' : '')}
+          ref={this.viewportRef}
+          dir="ltr"
+          tabIndex={panning ? 0 : undefined}
+          role="region"
+          aria-label={text('canvasView')}
+          onPointerDown={this.startPan}
+          onPointerMove={this.movePan}
+          onLostPointerCapture={this.endPan}
+        >
+          <div id="falsediv" ref={this.divref} style={{ width: `${viewZoom * 100}%`, height: `${viewZoom * 100}%` }}>
+            <canvas
+              id={this.props.Id}
+              ref={this.canvasRef}
+              tabIndex={panning ? -1 : 0}
+              aria-label={text('paper')}
+              onKeyDown={this.handleCanvasKey}
+            >
+              {this.props.children}
+            </canvas>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   render() {
+    if (standalone)
+      return this.renderBrowserCanvas();
 
     return (
       <>

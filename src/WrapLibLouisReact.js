@@ -1,4 +1,5 @@
 import createModule from "./liblouisreact.mjs"; // eslint-disable-line
+import { standalone } from "./components/standalone";
 
 function wrap_lou_version (module)
 {
@@ -335,7 +336,10 @@ class libLouis
     
     load (callback)
     {
-        createModule().then((Module) => {
+        const options = standalone
+            ? { locateFile: (filename) => process.env.PUBLIC_URL + "/" + filename }
+            : undefined;
+        createModule(options).then((Module) => {
             
             this.init (Module);
             console.log ("liblouisreact loaded");
