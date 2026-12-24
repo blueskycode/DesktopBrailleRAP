@@ -44,7 +44,7 @@ import { editorString } from "./components/editorStrings";
 import mouseMode from "./components/mouseMode";
 import PaperCanvas from "./components/PaperCanvas";
 import Toolbar from "./pages/Toolbar";
-import { standalone } from "./components/standalone";
+import { previewBuild, standalone } from "./components/standalone";
 import wordmark from "./assets/salvage-garden-wordmark.webp";
 import "./editor.css";
 
@@ -112,7 +112,12 @@ const Layout = ({ initialDraft, draftUnavailable, louis }) => {
                         <div className="editor-brand">
                             <img className="editor-wordmark" src={wordmark} alt="Salvage Garden" />
                             <p className="editor-brand-title">BrailleRAP Editor</p>
-                            {process.env.REACT_APP_PREVIEW === 'true' && <span className="editor-preview">Preview</span>}
+                            {previewBuild && (
+                                <div className="editor-preview-links">
+                                    <span className="editor-preview">Preview</span>
+                                    <a href="https://blueskycode.github.io/braillerap-editor/">{editorString(Locale, 'liveSite')}</a>
+                                </div>
+                            )}
                         </div>
                     )}
                     <nav className={standalone ? 'editor-nav' : undefined}>

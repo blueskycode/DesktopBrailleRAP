@@ -101,9 +101,26 @@
     white-space: nowrap;
 }
 
-.editor-preview {
+.editor-preview-links {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
     flex: none;
     margin-inline-start: auto;
+    white-space: nowrap;
+}
+
+.editor-preview-links a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.browser-editor .editor-preview-links a:focus-visible {
+    outline-color: #f4f7f6;
+}
+
+.editor-preview {
     color: #2f1b4b;
     background: var(--editor-yellow);
     border-radius: .35rem;
@@ -488,9 +505,13 @@
         font-size: clamp(.875rem, 4.1vw, 1.35rem);
     }
 
+    .editor-preview-links {
+        gap: .4rem;
+        font-size: .85rem;
+    }
+
     .editor-preview {
         padding-inline: .4rem;
-        font-size: .85rem;
     }
 
     .editor-status [data-tool-hint] {

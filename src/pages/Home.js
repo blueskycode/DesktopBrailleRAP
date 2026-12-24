@@ -42,7 +42,7 @@ import AppContext from "../components/AppContext";
 import { Link} from "react-router-dom";
 import { FaWrench } from "react-icons/fa6";
 import { editorString } from "../components/editorStrings";
-import { standalone } from "../components/standalone";
+import { previewBuild, standalone } from "../components/standalone";
 
 class Home extends React.Component {
   static contextType = AppContext;
@@ -73,6 +73,7 @@ class Home extends React.Component {
   render() {
     if (standalone) {
       const text = key => editorString(this.context.Locale, key);
+      const feedbackPath = previewBuild ? 'preview/votes' : 'votes';
       return (
         <div className="editor-start">
           <h1>{text('start')}</h1>
@@ -80,7 +81,7 @@ class Home extends React.Component {
           <p>{text('finish')}</p>
           <p>{text('desktopPrint')}</p>
           <footer className="editor-credits">
-            <a href="https://blueskycode.github.io/salvage-garden-search/preview/votes/?repo=braillerap-editor">{text('feedback')}</a>
+            <a href={`https://blueskycode.github.io/salvage-garden-search/${feedbackPath}/?repo=braillerap-editor`}>{text('feedback')}</a>
             {process.env.REACT_APP_SOURCE_URL && <a href={process.env.REACT_APP_SOURCE_URL}>{text('source')}</a>}
             <a href="https://www.braillerap.org/">BrailleRAP</a>
             <a href="https://www.nlnet.nl/">NLnet Foundation</a>
