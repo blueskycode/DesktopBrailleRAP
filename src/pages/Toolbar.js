@@ -233,7 +233,11 @@ const Toolbar = ({ onToolHover, onToolFocus }) => {
                 label: 'rotate45', Icon: Rotate45Icon, action: () => handleSetRotate(mouseMode.ROTATE_45),
                 mode: mouseMode.ROTATE_45, hint: 'helpRotate45',
             }] : []),
-            { label: 'scale', Icon: FaArrowUpRightFromSquare, action: handleSetScale, mode: mouseMode.SCALE }
+            { label: 'scale', Icon: FaArrowUpRightFromSquare, action: handleSetScale, mode: mouseMode.SCALE },
+            ...(standalone ? [
+                { label: 'undo', Icon: FaArrowRotateLeft, action: () => GetPaperCanvas()?.restoreDrawingHistory('undo'), enabled: drawingHistory.undo },
+                { label: 'redo', Icon: FaArrowRotateRight, action: () => GetPaperCanvas()?.restoreDrawingHistory('redo'), enabled: drawingHistory.redo }
+            ] : [])
         ],
         [{ label: 'remove', Icon: FaRegTrashCan, action: handleDelete }],
         [{ label: 'clear', Icon: FaRegFile, action: handleDeleteAll }],
@@ -254,12 +258,6 @@ const Toolbar = ({ onToolHover, onToolFocus }) => {
             { label: 'distributeH', Icon: PiSplitHorizontalBold, action: handleDispatchH }
         ]
     ];
-    if (standalone) {
-        groups.push([
-            { label: 'undo', Icon: FaArrowRotateLeft, action: () => GetPaperCanvas()?.restoreDrawingHistory('undo'), enabled: drawingHistory.undo },
-            { label: 'redo', Icon: FaArrowRotateRight, action: () => GetPaperCanvas()?.restoreDrawingHistory('redo'), enabled: drawingHistory.redo }
-        ]);
-    }
 
     return (
         <div className="toolbar" role="group" aria-label={editorString(Locale, 'tools')}>

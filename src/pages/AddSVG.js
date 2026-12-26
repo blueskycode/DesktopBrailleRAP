@@ -47,6 +47,17 @@ import { validatePastedSvg } from "../components/pastedSvg";
 const pywebview_env = `${process.env.REACT_APP_PYWEBVIEW}` === "true";
 const localweb_env = `${process.env.REACT_APP_LOCALWEB}` === "true";
 const pastedSvgFilename = 'pasted-artwork.svg';
+const exampleDogSvg = `<svg xmlns="http://www.w3.org/2000/svg"
+     width="100" height="100" viewBox="0 0 100 100">
+  <title>Example dog</title>
+  <path fill="#603e30" d="M28 22 Q7 14 7 53 Q7 68 27 58
+                         M72 22 Q93 14 93 53 Q93 68 73 58"/>
+  <ellipse cx="50" cy="51" rx="30" ry="35" fill="#bc8553"/>
+  <ellipse cx="50" cy="63" rx="19" ry="15" fill="#f1d3ad"/>
+  <circle cx="38" cy="43" r="4" fill="#30221e"/>
+  <circle cx="62" cy="43" r="4" fill="#30221e"/>
+  <ellipse cx="50" cy="58" rx="8" ry="5" fill="#30221e"/>
+</svg>`;
 
 
 class AddSVG extends React.Component {
@@ -156,13 +167,15 @@ class AddSVG extends React.Component {
   handleCreate = async () => {
     const canvas = this.context.GetPaperCanvas();
     const { markup } = this.state;
+    const useExample = !markup.trim();
+    const source = useExample ? exampleDogSvg : markup;
     if (!canvas)
       return;
 
     try {
-      validatePastedSvg(markup);
+      validatePastedSvg(source);
       await canvas.waitForProjectSwitch();
-      canvas.importSvg(markup, pastedSvgFilename);
+      canvas.importSvg(source, useExample ? 'example-dog.svg' : pastedSvgFilename);
       this.setState({ markupResult: { key: 'svgMarkupCreated' } });
     } catch {
       this.setState({ markupResult: { key: 'svgMarkupCreateError', error: true } });
@@ -206,32 +219,37 @@ class AddSVG extends React.Component {
           }
         </div>
         {standalone && (
-          <section className="editor-svg-markup">
-            <label htmlFor="svg-markup">{text('svgMarkup')}</label>
-            <p id="svg-markup-help">{text('svgMarkupHelp')}</p>
-            <textarea
-              id="svg-markup"
-              aria-describedby="svg-markup-help"
-              rows={5}
-              wrap="off"
-              spellCheck={false}
-              value={markup}
-              onChange={event => this.setState({ markup: event.target.value, markupResult: null })}
-            />
-            <div className="editor-text-fields">
-              <button type="button" className="btn btn-blue" disabled={emptyMarkup} onClick={this.handleCreate}>
-                {text('svgMarkupCreate')}
-              </button>
-              <button type="button" className="btn btn-blue" disabled={emptyMarkup} onClick={this.handleSaveSvg}>
-                {text('svgMarkupSave')}
-              </button>
-            </div>
-            {markupResult && (
-              <p role={markupResult.error ? 'alert' : 'status'} className={markupResult.error ? 'editor-file-error' : undefined}>
-                {text(markupResult.key)}
-              </p>
-            )}
-          </section>
+          <details className="editor-advanced">
+            <summary>{text('advanced')}</summary>
+            <section className="editor-svg-markup" aria-labelledby="svg-markup-heading">
+              <h3 id="svg-markup-heading">{text('svgMarkup')}</h3>
+              <p id="svg-markup-help">{text('svgMarkupHelp')}</p>
+              <textarea
+                id="svg-markup"
+                aria-labelledby="svg-markup-heading"
+                aria-describedby="svg-markup-help"
+                placeholder={exampleDogSvg}
+                rows={7}
+                wrap="off"
+                spellCheck={false}
+                value={markup}
+                onChange={event => this.setState({ markup: event.target.value, markupResult: null })}
+              />
+              <div className="editor-text-fields">
+                <button type="button" className="btn btn-blue" onClick={this.handleCreate}>
+                  {text('svgMarkupCreate')}
+                </button>
+                <button type="button" className="btn btn-blue" disabled={emptyMarkup} onClick={this.handleSaveSvg}>
+                  {text('svgMarkupSave')}
+                </button>
+              </div>
+              {markupResult && (
+                <p role={markupResult.error ? 'alert' : 'status'} className={markupResult.error ? 'editor-file-error' : undefined}>
+                  {text(markupResult.key)}
+                </p>
+              )}
+            </section>
+          </details>
         )}
       </>
     );

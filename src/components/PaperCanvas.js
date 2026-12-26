@@ -1675,7 +1675,9 @@ class PaperCanvas extends React.Component {
 
   renderBrowserCanvas() {
     const { viewZoom, panning } = this.state;
-    const text = key => editorString(this.context.Locale, key);
+    const { Angle, GetLocaleString, Locale, Selected } = this.context;
+    const text = key => editorString(Locale, key);
+    const angle = Selected?.getSelectionCount() === 1 ? `${Angle.toFixed(2)}°` : '—';
     return (
       <div className="editor-canvas-frame">
         <div className="editor-canvas-controls" role="group" aria-label={text('canvasView')}>
@@ -1694,6 +1696,9 @@ class PaperCanvas extends React.Component {
           >
             {text('pan')}
           </button>
+          <span className="editor-canvas-angle">
+            {GetLocaleString('position.angle')}: <span dir="ltr">{angle}</span>
+          </span>
         </div>
         <div
           className={'editor-canvas-viewport' + (panning ? ' is-panning' : '')}

@@ -436,6 +436,16 @@
     opacity: .55;
 }
 
+.editor-canvas-angle {
+    white-space: nowrap;
+}
+
+.editor-canvas-angle span {
+    display: inline-block;
+    min-inline-size: 7ch;
+    font-variant-numeric: tabular-nums;
+}
+
 .editor-canvas-viewport {
     flex: 1;
     min-block-size: 0;
@@ -705,10 +715,20 @@
     margin: 0;
 }
 
+.editor-advanced {
+    margin-block-start: .8rem;
+    border-block-start: 1px solid var(--editor-border);
+}
+
+.editor-advanced > summary {
+    cursor: pointer;
+    padding: .45rem 0;
+    font-weight: 650;
+}
+
 .editor-svg-markup {
     display: grid;
     gap: .4rem;
-    margin-block-start: .8rem;
 }
 
 .editor-svg-markup textarea {

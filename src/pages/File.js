@@ -37,7 +37,7 @@
  * SPDX-License-Identifier: GPL-3.0 
  */
 import RecentProjects from '../components/RecentProjects';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import AppContext from "../components/AppContext";
 import FileSaver from 'file-saver';
 import { editorString } from '../components/editorStrings';
@@ -52,6 +52,7 @@ const File = (props) => {
     const { GetPaperCanvas, GetLocaleString, GetBackend, Locale } = context;
     const [fileError, setFileError] = useState('');
     const [settingsResult, setSettingsResult] = useState(null);
+    const settingsFile = useRef(null);
     const text = key => editorString(Locale, key);
 
     const handleExportSettings = () => {
@@ -212,17 +213,20 @@ const File = (props) => {
             </div>
             {standalone && (
                 <>
-                    <section className="Group" aria-labelledby="design-settings-heading">
-                        <h3 id="design-settings-heading">{text('designSettings')}</h3>
-                        <p>{text('designSettingsHelp')}</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <button type="button" className="btn btn-blue" onClick={handleExportSettings}>{text('exportDesignSettings')}</button>
-                            <label htmlFor="design-settings-file">{text('importDesignSettings')}</label>
-                            <input id="design-settings-file" type="file" accept=".json,application/json" className="btn btn-blue max-w-full" onChange={handleImportSettings} />
-                        </div>
-                        <p role={settingsResult?.error ? 'alert' : undefined} aria-live="polite">{settingsResult?.message}</p>
-                    </section>
                     <RecentProjects />
+                    <details className="editor-advanced">
+                        <summary>{text('advanced')}</summary>
+                        <section className="Group" aria-labelledby="design-settings-heading">
+                            <h3 id="design-settings-heading">{text('designSettings')}</h3>
+                            <p>{text('designSettingsHelp')}</p>
+                            <div className="editor-text-fields">
+                                <button type="button" className="btn btn-blue" onClick={handleExportSettings}>{text('exportDesignSettings')}</button>
+                                <button type="button" className="btn btn-blue" onClick={() => settingsFile.current.click()}>{text('importDesignSettings')}</button>
+                                <input ref={settingsFile} type="file" accept=".json,application/json" hidden onChange={handleImportSettings} />
+                            </div>
+                            <p role={settingsResult?.error ? 'alert' : undefined} aria-live="polite">{settingsResult?.message}</p>
+                        </section>
+                    </details>
                 </>
             )}
         </>
